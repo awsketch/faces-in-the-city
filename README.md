@@ -139,6 +139,22 @@ steps left/right) make matching more reliable; one photo only works close to whe
 
 Tuning via URL: `?unlock=15` `?show=5` `?spread=0.25` `?radius=75` `?nogps=1` `?debug=1`.
 
+## Builders page (`/builders/`)
+
+Internal, unlisted (`noindex`), not linked from the app: **https://berlin-kvetch.chismes.de/builders/**
+
+- Gallery of **all** figures, nothing locked, works on phone and computer. Each tile shows what is
+  there: drawing · audio · number of photos · GPS · size.
+- Tap a figure → camera with its drawing as overlay (same geometry and line-art look as the app camera).
+  - **Drag** moves the drawing, **pinch** / Size slider / mouse wheel resizes it. **Copy size** gives
+    `"scale": …` for `meta.json` (the app has no offset, so step left/right instead of moving the drawing).
+  - **Ref. photo** fades a reference photo over the live image (‹ › switches photos), to find the exact
+    standpoint. Without a camera (computer) the photo is shown instead, so drawings can be lined up at home.
+  - Top line of the panel: GPS accuracy and distance/direction to the spot saved in `meta.json`.
+    **Copy GPS** gives a `"location"` block with the current position. **Map** opens the saved spot.
+  - **Snapshot** saves the current camera frame as `<figure>-<date>.jpg` for `photos/`.
+- Nothing is saved to the app's collection. Then run `node tools/build.mjs` / `./push.sh` as usual.
+
 ## Running locally
 
 ```bash

@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+  <meta name="robots" content="noindex, nofollow" />
+  <meta name="theme-color" content="#000000" />
+  <title>berlin Kvetch — builders</title>
+  <link rel="icon" type="image/x-icon" href="../assets/favicon.ico" />
+  <link rel="apple-touch-icon" sizes="180x180" href="../assets/apple-touch-icon.png" />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200&display=block" />
+  <link rel="stylesheet" href="../css/style.css" />
+  <link rel="stylesheet" href="builders.css" />
+</head>
+<body class="builders">
+
+  <!-- ============ GALLERY: every figure, nothing locked ============ -->
+  <section id="view-gallery" class="view view--collection hidden" aria-label="All figures">
+    <header class="masthead masthead--sticky">
+      <h1 class="masthead__brand">berlin <b>Kvetch</b> <span class="b-tag">builders</span></h1>
+      <span class="masthead__end">
+        <span id="g-count" class="label-caps"></span>
+      </span>
+    </header>
+    <div class="coll-scroll">
+      <p class="b-intro">Internal page for lining up drawings with their spots. Tap a figure to open the camera with its drawing as overlay. Nothing here unlocks anything in the app.</p>
+      <ul id="g-grid" class="coll-grid"></ul>
+      <p class="coll-foot">
+        <a class="text-link" href="../find.html?debug=1">Test finding (find.html, debug)</a> ·
+        <a class="text-link" href="../tools/area.html">Match areas</a> ·
+        <a class="text-link" href="../cards.html">Cards</a>
+      </p>
+    </div>
+  </section>
+
+  <!-- ============ CAMERA with overlay (like the old QR camera) ============ -->
+  <section id="view-camera" class="view view--camera hidden" aria-label="Camera">
+    <video id="camera-feed" autoplay playsinline muted></video>
+    <img id="ref-ghost" class="b-ghost hidden" alt="" />
+    <img id="camera-overlay" class="cam-overlay hidden" alt="" />
+    <div id="drag-layer" class="b-drag" aria-hidden="true"></div>
+
+    <header class="cam-bar">
+      <div class="cam-bar__title">
+        <span class="brand-small">berlin <b>Kvetch</b> · builders</span>
+        <span id="cam-title" class="cam-bar__name"></span>
+      </div>
+      <button id="cam-close" class="icon-btn icon-btn--light" aria-label="Back to gallery">
+        <span class="material-symbols-outlined" aria-hidden="true">close</span>
+      </button>
+    </header>
+
+    <div id="cam-msg" class="b-msg hidden"></div>
+
+    <footer id="panel" class="b-panel">
+      <button id="panel-toggle" class="b-panel__toggle label-caps" aria-expanded="true">
+        <span id="gps-line">GPS: waiting…</span>
+        <span class="material-symbols-outlined" aria-hidden="true">expand_more</span>
+      </button>
+
+      <div id="panel-body" class="b-panel__body">
+        <div class="b-row">
+          <label class="label-caps" for="s-opacity">Drawing</label>
+          <input id="s-opacity" type="range" min="0" max="1" step="0.05" value="0.85" />
+          <span class="label-caps b-val">opacity</span>
+        </div>
+        <div class="b-row">
+          <label class="label-caps" for="s-scale">Size</label>
+          <input id="s-scale" type="range" min="0.3" max="3" step="0.01" value="1" />
+          <span id="v-scale" class="label-caps b-val">1.00</span>
+        </div>
+        <div class="b-row">
+          <label class="label-caps" for="s-ghost">Ref. photo</label>
+          <input id="s-ghost" type="range" min="0" max="1" step="0.05" value="0" />
+          <span class="b-val b-val--nav">
+            <button id="ghost-prev" class="b-nav" aria-label="Previous photo">‹</button>
+            <button id="ghost-next" class="b-nav" aria-label="Next photo">›</button>
+          </span>
+        </div>
+        <p id="ghost-name" class="label-caps b-ghost-name">—</p>
+
+        <div class="b-row b-row--btns">
+          <button id="btn-reset" class="btn btn--light btn--small">Reset</button>
+          <button id="btn-copy-scale" class="btn btn--light btn--small">Copy size</button>
+          <button id="btn-copy-gps" class="btn btn--light btn--small">Copy GPS</button>
+          <a id="btn-map" class="btn btn--light btn--small" target="_blank" rel="noopener">Map</a>
+          <button id="btn-snap" class="btn btn--light btn--small">
+            <span class="material-symbols-outlined" aria-hidden="true">photo_camera</span>&nbsp;Snapshot
+          </button>
+        </div>
+
+        <p id="toast" class="label-caps b-toast" aria-live="polite"></p>
+      </div>
+    </footer>
+  </section>
+
+  <script src="builders.js"></script>
+</body>
+</html>
