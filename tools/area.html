@@ -29,7 +29,7 @@
   <p>Draw around the <b>main façade or object</b> on each reference photo: tap corner after corner around the outline,
      drag a corner to move it, tap right on an edge to add a corner there, drag inside the shape to move the whole shape. On a photo that uses the shared area (dashed), just start dragging:
      it becomes this photo's own copy.
-     Leave out sky, trees, cars, people, shop windows and anything the AI may have invented in the background.
+     Usually nothing needs drawing: <code>node tools/build.mjs</code> (run by push) finds the area of every photo automatically (marked A, dashed) from the points that repeat across the photos. Draw here only to correct it — a hand-drawn area always wins.
      The camera matching only uses feature points inside this area.</p>
 
   <div class="row">
@@ -75,7 +75,7 @@
     if (!figures.length) { $('status').textContent = 'No figure has photos yet'; return; }
     for (const f of figures) $('fig').add(new Option(f.title, f.id));
 
-    let fig = null, areas = {}, idx = 0, img = null, feature = null, darkLayer = null;
+    let fig = null, areas = {}, auto = {}, idx = 0, img = null, feature = null, darkLayer = null;
     let drag = null;            // { kind: 'corner', i } | { kind: 'shape', start, orig }
     const history = [];         // snapshots of `areas` for Undo
     const snapshot = () => { history.push(JSON.stringify(areas)); if (history.length > 100) history.shift(); };
@@ -83,7 +83,9 @@
     const cur = () => nameOf(fig.photos[idx]);
     const fileName = () => `${fig.id}-areas.json`;
     const ownPoly = () => areas[cur()];
-    const shownPoly = () => areas[cur()] || areas.default || null;
+    // hand-drawn area of this photo > automatic area (auto-areas.json, made by build.mjs) > shared hand-drawn area
+    const autoPoly = () => (!areas[cur()] && auto[cur()]) || null;
+    const shownPoly = () => areas[cur()] || auto[cur()] || areas.default || null;
 
     async function selectFigure(id) {
       fig = figures.find((f) => f.id === id);
@@ -98,6 +100,11 @@
           if (r.ok) { areas = await r.json(); break; }
         } catch {}
       }
+      auto = {};
+      try {
+        const r = await fetch(`../figures/${encodeURIComponent(fig.id)}/photos/auto-areas.json`, { cache: 'no-cache' });
+        if (r.ok) { const { _meta, ...a } = await r.json(); auto = a; }
+      } catch {}
       idx = 0;
       renderStrip();
       await showPhoto(0);
@@ -110,7 +117,7 @@
         const b = document.createElement('button');
         b.className = 'thumb' + (i === idx ? ' is-on' : '');
         const n = nameOf(u);
-        const mark = areas[n] ? '✓ ' : areas.default ? '◌ ' : '';
+        const mark = areas[n] ? '✓ ' : auto[n] ? 'A ' : areas.default ? '◌ ' : '';
         b.innerHTML = `<img src="../${encodeURI(u)}" alt="" /><span>${mark}${n}</span>`;
         b.onclick = () => showPhoto(i);
         strip.appendChild(b);
@@ -170,7 +177,7 @@
         ctx.beginPath(); ctx.arc(x * canvas.width, y * canvas.height, 3, 0, 7); ctx.fill(); ctx.stroke();
       }
       $('info').textContent =
-        (ownPoly() ? `Own area, ${ownPoly().length} corners.` : areas.default ? 'Uses the shared area (dashed). Drag inside it to move it, drag a corner to reshape — this photo then gets its own copy.' : 'No area yet: the whole photo is used.') +
+        (ownPoly() ? `Own area, ${ownPoly().length} corners (overrides the automatic one).` : autoPoly() ? 'Automatic area (dashed), found by build.mjs from points that repeat across the photos. Drag it to correct it — this photo then gets its own hand-drawn copy. Clear it again to go back to automatic.' : areas.default ? 'Uses the shared area (dashed). Drag inside it to move it, drag a corner to reshape — this photo then gets its own copy.' : 'No area yet: the whole photo is used.') +
         (feature ? `  ${feature.count} feature points ${shownPoly() ? 'inside the area' : 'in the photo'} (max 400).` : '');
       $('out').value = JSON.stringify(areas, (k, v) => (typeof v === 'number' ? Math.round(v * 1000) / 1000 : v), 1)
         .replace(/\[\n\s+([\d.]+),\n\s+([\d.]+)\n\s+\]/g, '[$1, $2]');
@@ -208,7 +215,7 @@
     }
     // shared area (dashed) → this photo's own editable copy
     function ownCopy() {
-      if (!ownPoly() && areas.default) areas[cur()] = areas.default.map((q) => q.slice());
+      if (!ownPoly() && shownPoly()) areas[cur()] = shownPoly().map((q) => q.slice());
       return ownPoly();
     }
     function nearest(p) {

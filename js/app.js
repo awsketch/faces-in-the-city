@@ -1,29 +1,31 @@
 // app.js — Berlin Kvetch. One page, four views:
 //
 //   (no parameters)    home: "Open camera" (→ find.html) and "Open collection"
-//   ?f=<id>            camera with that figure's drawing as overlay (old QR links)
+//   ?f=<id>            old QR links: the player if that figure is already unlocked,
+//                      otherwise the camera (find.html) — figures are only unlocked there,
+//                      by the camera match; there is no unlock button on the real site
 //   ?f=<id>#listen     player (only once the figure is unlocked)
 //   #collection        which figures are unlocked (reachable from both)
 //
 // Unlocked figures are remembered in this browser (localStorage).
+//
+// Demo (demo.html, reached via /demo): same views, the camera is find.html?demo
+// (figure picker + Unlock button), unlocks last for the browser session only
+// (sessionStorage) and never touch the real collection.
 
 (async function () {
   const $ = (id) => document.getElementById(id);
   const ALIGN_THRESHOLD = 0.78;
   const ALIGN_INTERVAL_MS = 800;
   const STORE_KEY = 'berlin-kvetch.unlocked';
-  // Demo mode (demo.html): live camera, but matching is simulated with a
-  // hold-to-match button, and unlocks live in memory only (never saved).
   const DEMO = Boolean(window.KVETCH_DEMO);
-  const demoUnlocked = {};
+  const DEMO_KEY = 'berlin-kvetch.demo-unlocked';   // sessionStorage, shared with find.html?demo
+  const FIND_URL = DEMO ? 'find.html?demo' : 'find.html';
   if (DEMO) document.body.classList.add('demo');
   // Computer = no touch-first pointer. There, only the (always empty) collection
   // page with the project description is reachable; nothing can be unlocked.
   // The demo page is exempt so it can still be shown on any screen.
-  // Preview (find.html?celebrate → ?f=<id>&preview=1#listen): shows that figure's
-  // player on any screen, unlocked in memory only — nothing lands in the collection.
-  const PREVIEW = new URLSearchParams(location.search).has('preview');
-  const DESKTOP = !DEMO && !PREVIEW && !window.matchMedia('(pointer: coarse) and (hover: none)').matches;
+  const DESKTOP = !DEMO && !window.matchMedia('(pointer: coarse) and (hover: none)').matches;
   if (DESKTOP) {
     document.body.classList.add('desktop');
     if (location.search || location.hash) history.replaceState(null, '', location.pathname);
@@ -31,18 +33,16 @@
 
   // ---------- Unlock store ----------
   function readUnlocked() {
-    if (DEMO) return demoUnlocked;
-    if (PREVIEW) return { [new URLSearchParams(location.search).get('f')]: 'preview' };
+    if (DEMO) { try { return JSON.parse(sessionStorage.getItem(DEMO_KEY)) || {}; } catch { return {}; } }
     if (DESKTOP) return {};
     try { return JSON.parse(localStorage.getItem(STORE_KEY)) || {}; } catch { return {}; }
   }
   let unlocked = readUnlocked();
   function isUnlocked(id) { return Boolean(unlocked[id]); }
   function markUnlocked(id) {
-    if (DESKTOP || PREVIEW) return;
+    if (DESKTOP) return;
     unlocked[id] = new Date().toISOString();
-    if (DEMO) return;
-    try { localStorage.setItem(STORE_KEY, JSON.stringify(unlocked)); } catch {}
+    try { (DEMO ? sessionStorage : localStorage).setItem(DEMO ? DEMO_KEY : STORE_KEY, JSON.stringify(unlocked)); } catch {}
   }
 
   // ---------- Data ----------
@@ -56,10 +56,6 @@
   }
   const byId = Object.fromEntries(figures.map((f) => [f.id, f]));
 
-  // Demo opened without ?f= → start on the first figure's camera
-  if (DEMO && figures.length && !byId[new URLSearchParams(location.search).get('f')]) {
-    history.replaceState(null, '', location.pathname + '?f=' + encodeURIComponent(figures[0].id));
-  }
 
   const views = { home: $('view-home'), camera: $('view-camera'), player: $('view-player'), collection: $('view-collection') };
   let current = null;       // current view name
@@ -73,8 +69,8 @@
     const f = figure();
     if (DESKTOP || hash === 'collection') return 'collection';
     if (!f) return 'home';
-    if (hash === 'listen' && isUnlocked(f.id)) return 'player';
-    return 'camera';
+    if (isUnlocked(f.id)) return 'player';    // old QR link to a figure already found
+    return 'camera';                           // → find.html (see render)
   }
 
   function navigate(search, hash) {
@@ -85,6 +81,8 @@
 
   function render() {
     const next = wantedView();
+    // Figures are only unlocked by the camera match in find.html (in the demo: its Unlock button).
+    if (next === 'camera') { location.replace(FIND_URL); return; }
     if (next === current) { if (next === 'collection') renderCollection(); return; }
     if (next === 'collection') previous = current;
     if (current === 'camera') stopCamera();
@@ -119,7 +117,7 @@
   $('home-camera').addEventListener('click', (e) => {
     e.preventDefault();
     home.classList.add('is-camera');
-    setTimeout(() => { location.href = 'find.html'; }, GROW_MS);
+    setTimeout(() => { location.href = FIND_URL; }, GROW_MS);
   });
   $('home-coll').addEventListener('click', (e) => {
     e.preventDefault();
@@ -249,9 +247,9 @@
     stopStream();
   }
 
-  $('cam-start-btn').addEventListener('click', startCamera);
-  $('manual-unlock').addEventListener('click', unlock);
-  $('cam-listen').addEventListener('click', (e) => { e.preventDefault(); navigate(null, 'listen'); });
+  $('cam-start-btn')?.addEventListener('click', startCamera);
+  $('manual-unlock')?.addEventListener('click', unlock);
+  $('cam-listen')?.addEventListener('click', (e) => { e.preventDefault(); navigate(null, 'listen'); });
   window.addEventListener('pagehide', stopCamera);
   document.addEventListener('visibilitychange', () => {
     if (current !== 'camera') return;

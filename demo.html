@@ -1,5 +1,6 @@
-<!-- DEMO copy of index.html: keep markup in sync when index.html changes -->
 <!DOCTYPE html>
+<!-- DEMO (reached via /demo): generated copy of index.html with window.KVETCH_DEMO = true.
+     Keep in sync: copy index.html and re-add the two DEMO lines (noindex + flag). -->
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
@@ -16,7 +17,30 @@
 </head>
 <body>
 
-  <!-- ============ CAMERA (QR codes open here: ?f=<figure-id>) ============ -->
+  <!-- ============ HOME (start page): camera above, collection below ============
+       Tapping a half grows it over the whole screen, then opens it:
+       camera → find.html (GPS + photo matching), collection → #collection -->
+  <section id="view-home" class="view view--home hidden" aria-label="Start">
+    <div class="home-half home-half--camera">
+      <span class="home-brand">berlin <b>Kvetch</b></span>
+      <div class="home-center">
+        <a id="home-camera" class="home-circle home-circle--dark" href="find.html?demo">
+          <span class="material-symbols-outlined" aria-hidden="true">photo_camera</span>
+          <span class="label-caps">Open camera</span>
+        </a>
+        <p class="home-hint">Stand at a spot from your cards and point the camera at it. The figure appears when it lines up.</p>
+      </div>
+    </div>
+    <div class="home-half home-half--coll">
+      <ul id="home-preview" class="home-preview" aria-hidden="true"></ul>
+      <a id="home-coll" class="home-circle home-circle--light" href="#collection">
+        <span class="material-symbols-outlined" aria-hidden="true">grid_view</span>
+        <span class="label-caps">Open collection</span>
+      </a>
+    </div>
+  </section>
+
+  <!-- ============ CAMERA (old QR links open here: ?f=<figure-id>) ============ -->
   <section id="view-camera" class="view view--camera hidden" aria-label="Camera">
     <video id="camera-feed" autoplay playsinline muted></video>
     <img id="camera-overlay" class="cam-overlay" alt="" />
@@ -42,11 +66,8 @@
         <span class="label-caps"><span id="align-status">Starting camera…</span> · <span id="align-score">0%</span></span>
         <span class="cam-foot__actions">
           <a id="cam-listen" class="btn btn--light btn--small hidden" href="#listen">Listen</a>
-          <button id="manual-unlock" class="hidden" hidden></button>
         </span>
       </div>
-      <!-- DEMO: hold to simulate the camera match -->
-      <button id="demo-hold" class="demo-hold" type="button">Hold to match</button>
     </footer>
   </section>
 
@@ -102,12 +123,12 @@
       <p>Want the cards? <a class="text-link" href="mailto:hola@chismes.de">Email us</a>!</p>
     </div>
 
-    <p class="coll-foot">Find a card. Find the spot. Scan the code.</p>
+    <p class="coll-foot">Find the spot. Open the camera. Let them kvetch.</p>
     </div>
   </section>
 
-  <script>window.KVETCH_DEMO = true;</script>
   <script src="js/alignment.js"></script>
+  <script>window.KVETCH_DEMO = true;</script>
   <script src="js/app.js"></script>
 </body>
 </html>

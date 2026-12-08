@@ -66,9 +66,9 @@
 </head>
 <body data-view="camera">
 
-  <!-- Preview of the capture moment without being on the spot: find.html?celebrate=sad-lego -->
-  <!-- TEST PAGE: no QR code. GPS narrows down the figures, feature-point
-       matching on the camera picks one, its drawing fades in, a solid match unlocks. -->
+  <!-- The camera. GPS narrows down the figures, feature-point matching on the camera
+       picks one, its drawing fades in, a solid match unlocks — the only way to unlock.
+       find.html?demo (via /demo) adds a figure picker + Unlock button (see find.js). -->
   <section id="view-find" class="view view--camera" aria-label="Find a figure">
     <video id="camera-feed" autoplay playsinline muted></video>
     <img id="camera-still" class="hidden" alt="" />
@@ -103,8 +103,6 @@
       <p id="find-hint" class="cam-foot__hint">Point the camera at the spot.</p>
       <div class="cam-foot__row">
         <span class="label-caps"><span id="find-status">Waiting</span> · <span id="find-score">0%</span></span>
-        <!-- TEMPORARY: manual unlock while the find flow is being tested -->
-        <button id="manual-unlock" class="btn btn--light btn--small">Unlock</button>
       </div>
       <div class="find-bar-meter"><i id="find-meter"></i></div>
     </footer>

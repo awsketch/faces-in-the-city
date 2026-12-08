@@ -1,4 +1,6 @@
-// find.js — TEST page (find.html): find a figure without a QR code.
+// find.js — the camera (find.html): find a figure without a QR code.
+// Figures are unlocked ONLY by the camera match below. The demo (find.html?demo,
+// reached via /demo → demo.html) adds a figure picker and an Unlock button.
 //
 //   1. GPS pre-filter: only figures within RADIUS of the phone are candidates.
 //      Figures without lat/lng in meta.json are always candidates (so the test
@@ -14,42 +16,49 @@
 //   5. Capture ceremony (capture()): the frame freezes, the figure lights up as glowing
 //      white lines, white blooms out of it over the whole screen, then the player opens.
 //
-// URL options for testing:  ?unlock=15  ?show=5  ?spread=0.25  ?radius=75  ?nogps=1
-//   ?celebrate=<figure-id>   preview of the capture moment, no camera / GPS / matching:
-//                            a reference photo stands in for the camera, the match is
-//                            simulated, nothing is saved (player opens with &preview=1)
+// Demo only (?demo) — ignored on the real site:
+//   Unlock button: the picked figure's drawing fades in over the camera (or, without a
+//     camera, over a photo of its spot), then the capture ceremony and its player.
+//     Unlocks go to sessionStorage (this browser session), never to the real collection.
+//   No GPS filter: every figure is a candidate, so real matching also works anywhere.
+//   Test options:  ?demo&unlock=15&show=5&spread=0.25&radius=75
+//   ?demo&celebrate=<figure-id>   the capture moment straight away, no camera
 
 (async function () {
   const $ = (id) => document.getElementById(id);
   const q = new URLSearchParams(location.search);
-  const num = (k, d) => (q.has(k) && isFinite(+q.get(k)) ? +q.get(k) : d);
+  const DEMO = q.has('demo');
+  const DEMO_KEY = 'berlin-kvetch.demo-unlocked';   // sessionStorage, read by demo.html
+  // test overrides only in the demo, never on the real site
+  const num = (k, d) => (DEMO && q.has(k) && isFinite(+q.get(k)) ? +q.get(k) : d);
 
   const UNLOCK = num('unlock', 15);   // inliers needed to unlock (other photos of the same spot: 27–103, a wrong spot: 0)
   const SHOW = num('show', 5);        // inliers at which the drawing starts to appear
   const MIN_SPREAD = num('spread', 0.25); // agreeing points must cover ≥ this share of the match area's width and height
   const RADIUS = num('radius', 75);   // metres
-  const NO_GPS = q.has('nogps');
+  const NO_GPS = DEMO;                // demo: shown anywhere, so no location filter
   const HITS_NEEDED = 2;              // consecutive checks at UNLOCK
   const TICK_PAUSE_MS = 150;          // pause between checks
   const STORE_KEY = 'berlin-kvetch.unlocked';
-  const PREVIEW = q.has('celebrate');
+  const PREVIEW = DEMO && q.has('celebrate');
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
   const video = $('camera-feed');
   const overlay = $('camera-overlay');
 
   // ---------- Data ----------
-  let figures = [];
+  let allFigures = [], figures = [];
   try {
     const res = await fetch('figures/index.json', { cache: 'no-cache' });
-    figures = ((await res.json()).figures || []).filter((f) => f.photos && f.photos.length);
+    allFigures = (await res.json()).figures || [];
+    figures = allFigures.filter((f) => f.photos && f.photos.length);   // only these can be matched
   } catch (err) { console.error('figures/index.json', err); }
 
   let cvState = 'loading';
   window.Matcher.load().then(() => { cvState = 'ready'; }, (err) => { cvState = 'failed: ' + err.message; });
 
   // ---------- GPS ----------
-  const gps = { status: NO_GPS ? 'off (?nogps)' : 'not started', lat: null, lng: null, acc: null };
+  const gps = { status: NO_GPS ? 'off (demo)' : 'not started', lat: null, lng: null, acc: null };
   function startGps() {
     if (NO_GPS) return;
     if (!('geolocation' in navigator)) { gps.status = 'unsupported'; return; }
@@ -84,6 +93,7 @@
     try {
       stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 } }, audio: false });
     } catch (err) {
+      if (DEMO) { demoNoCamera(); return; }
       $('find-start-msg').textContent = err && err.name === 'NotAllowedError'
         ? 'Camera access was blocked. Allow it in your browser settings, then try again.'
         : 'The camera could not be started.';
@@ -127,6 +137,7 @@
   }
 
   async function tick() {
+    if (simulating) return;
     if (cvState !== 'ready') { setStatus(cvState === 'loading' ? 'Loading matcher…' : 'Matcher unavailable'); await window.Matcher.load().catch(() => {}); return; }
     const cands = figures.filter(isCandidate);
     if (cands.length === 0) {
@@ -163,7 +174,7 @@
     if (hits.n >= HITS_NEEDED) unlock(figureById(hits.id));
   }
 
-  function figureById(id) { return figures.find((f) => f.id === id); }
+  function figureById(id) { return allFigures.find((f) => f.id === id); }
   function setStatus(t) { $('find-status').textContent = t; }
 
   // ---------- Overlay: drawing fades in with the score ----------
@@ -214,18 +225,17 @@
   function unlock(f) {
     if (!f || unlocking) return;
     unlocking = true;
-    if (!PREVIEW) {
-      try {
-        const u = JSON.parse(localStorage.getItem(STORE_KEY) || '{}');
-        u[f.id] = new Date().toISOString();
-        localStorage.setItem(STORE_KEY, JSON.stringify(u));
-      } catch {}
-    }
+    try {
+      const store = DEMO ? sessionStorage : localStorage, key = DEMO ? DEMO_KEY : STORE_KEY;
+      const u = JSON.parse(store.getItem(key) || '{}');
+      u[f.id] = new Date().toISOString();
+      store.setItem(key, JSON.stringify(u));
+    } catch {}
     setStatus('Match');
     $('find-score').textContent = '100%';
     $('find-meter').style.width = '100%';
     $('find-title').textContent = f.title;
-    const dest = './?f=' + encodeURIComponent(f.id) + (PREVIEW ? '&preview=1' : '') + '&new=1#listen';
+    const dest = (DEMO ? 'demo.html' : './') + '?f=' + encodeURIComponent(f.id) + '&new=1#listen';
     capture(f).then(() => { location.href = dest; });
   }
 
@@ -270,26 +280,12 @@
     await wait(reduce ? 700 : 1300);
   }
 
-  // ---------- Manual unlock (TEMPORARY, testing only) ----------
-  // Unlocks the figure currently fading in; otherwise the nearest candidate.
-  function manualTarget() {
-    if (shown) return figureById(shown);
-    const cands = figures.filter(isCandidate);
-    const near = cands.map((f) => ({ f, d: distance(f) })).filter((x) => x.d != null).sort((a, b) => a.d - b.d);
-    return (near[0] && near[0].f) || cands[0] || figures[0];
-  }
-  $('manual-unlock').addEventListener('click', () => unlock(manualTarget()));
-
-  // ---------- ?celebrate preview ----------
-  async function runPreview() {
-    const f = figureById(q.get('celebrate')) || figures.find((x) => x.drawing) || figures[0];
-    if (!f) return;
-    $('find-start').classList.add('hidden');
-    $('find-hint').textContent = 'Preview: no camera, simulated match.';
-    const still = $('camera-still');
-    if (f.photos && f.photos[0]) { still.src = encodeURI(f.photos[0]); still.classList.remove('hidden'); }
-    await wait(600);
-    for (let i = 0; i <= 24; i++) {           // the drawing fades in like a real approach
+  // ---------- Demo (find.html?demo): figure picker + Unlock ----------
+  let simulating = false;
+  // the drawing fades in like a real approach, then the capture ceremony
+  async function approach(f) {
+    simulating = true;
+    for (let i = 0; i <= 24; i++) {
       const s = i / 24;
       fade(f.id, s);
       $('find-score').textContent = Math.round(s * 100) + '%';
@@ -300,6 +296,66 @@
     }
     await wait(400);
     unlock(f);
+  }
+  let pick = null;
+  function showSpotPhoto() {
+    const f = pick && figureById(pick.value), still = $('camera-still');
+    if (running || !f || !f.photos || !f.photos[0]) { still.classList.add('hidden'); return; }
+    still.src = encodeURI(f.photos[0]);
+    still.classList.remove('hidden');
+  }
+  function demoNoCamera() {
+    $('find-start').classList.add('hidden');
+    setStatus('No camera');
+    $('find-hint').textContent = 'No camera: showing a photo of the spot. Pick a figure, then Unlock.';
+    showSpotPhoto();
+  }
+  if (DEMO) {
+    document.body.classList.add('demo');
+    document.title = 'berlin Kvetch — Demo';
+    const robots = document.createElement('meta'); robots.name = 'robots'; robots.content = 'noindex';
+    document.head.appendChild(robots);
+    const style = document.createElement('style');
+    style.textContent = `
+      .demo-badge { margin-left: .5em; padding: 1px 6px; border: 1px solid currentColor; font-size: 10px; letter-spacing: .12em; vertical-align: middle; }
+      .demo-actions { display: inline-flex; gap: 8px; align-items: center; }
+      .demo-pick { max-width: 46vw; font: inherit; font-size: 12px; padding: 6px 8px; background: transparent; color: inherit; border: 1px solid currentColor; border-radius: 0; }
+      .demo-pick option { color: #000; }`;
+    document.head.appendChild(style);
+    const brand = document.querySelector('.cam-bar .brand-small');
+    if (brand) brand.insertAdjacentHTML('beforeend', '<span class="demo-badge">DEMO</span>');
+    const close = document.querySelector('.cam-bar a.icon-btn');
+    if (close) close.href = 'demo.html';
+
+    const box = document.createElement('span');
+    box.className = 'demo-actions';
+    pick = document.createElement('select');
+    pick.className = 'demo-pick';
+    pick.setAttribute('aria-label', 'Figure to unlock');
+    for (const f of allFigures.filter((x) => x.drawing)) pick.add(new Option(f.title, f.id));
+    const btn = document.createElement('button');
+    btn.className = 'btn btn--light btn--small';
+    btn.textContent = 'Unlock';
+    btn.addEventListener('click', () => {
+      const f = pick && figureById(pick.value);
+      if (f && !simulating && !unlocking) { $('find-start').classList.add('hidden'); approach(f); }
+    });
+    pick.addEventListener('change', showSpotPhoto);
+    box.append(pick, btn);
+    document.querySelector('.cam-foot__row').appendChild(box);
+    $('find-start-msg').textContent = 'Demo: start the camera anywhere, or just pick a figure and press Unlock.';
+  }
+
+  // ---------- ?demo&celebrate preview ----------
+  async function runPreview() {
+    const f = figureById(q.get('celebrate')) || allFigures.find((x) => x.drawing) || allFigures[0];
+    if (!f) return;
+    $('find-start').classList.add('hidden');
+    $('find-hint').textContent = 'Preview: no camera, simulated match.';
+    const still = $('camera-still');
+    if (f.photos && f.photos[0]) { still.src = encodeURI(f.photos[0]); still.classList.remove('hidden'); }
+    await wait(600);
+    approach(f);
   }
   if (PREVIEW) runPreview();
 })();

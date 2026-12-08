@@ -7,9 +7,13 @@
 //   - the drawing   : the image file at the top of the folder (svg/png/jpg/webp/heic)
 //   - the audio     : the audio file at the top of the folder (mp3/m4a/aac/wav/ogg)
 //   - the photos    : every image inside photos/
-//   - photos/<id>-areas.json : optional — the match area per photo (the main façade /
-//                     object), drawn with tools/area.html; the camera only matches there
-//                     (a plain photos/areas.json works too)
+//   - match areas   : where in each photo the camera matcher looks. Found automatically
+//                     (tools/auto-areas.mjs → photos/auto-areas.json, cached) from the
+//                     feature points that repeat across the figure's photos (3+ photos).
+//                     photos/<id>-areas.json (or areas.json), drawn with tools/area.html,
+//                     overrides it per photo. Order per photo: hand-drawn for that photo >
+//                     automatic > hand-drawn "default" > whole photo.
+//                     meta.json "autoArea": false switches the automatic part off.
 //   - the animation : numbered frames inside animation/ (01.png, 02.png, …),
 //                     played like a gif while the audio plays; 01 = the drawing
 //   - meta.json     : optional — title, subtitle, location {name, lat, lng}, order, fps, scale
@@ -25,7 +29,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const FIG_DIR = path.join(ROOT, 'figures');
@@ -61,6 +65,26 @@ function toWebJpg(src, dest) {
   }
 }
 
+// Automatic match areas need OpenCV + image decoders (tools/node_modules, not pushed).
+// Installed on first use; without them the build still works, just without auto areas.
+let autoMod;
+async function autoAreasModule() {
+  if (autoMod !== undefined) return autoMod;
+  const load = () => import(pathToFileURL(path.join(ROOT, 'tools', 'auto-areas.mjs')).href);
+  try { autoMod = await load(); }
+  catch {
+    console.log('  … installing the helpers for automatic match areas (one time, needs internet)');
+    try {
+      execFileSync('npm', ['install', '--no-audit', '--no-fund', '--silent'], { cwd: path.join(ROOT, 'tools'), stdio: 'inherit' });
+      autoMod = await load();
+    } catch (e) {
+      console.warn(`  ! automatic match areas skipped (${e.message.split('\n')[0]}) — run "npm install" in tools/ once`);
+      autoMod = null;
+    }
+  }
+  return autoMod;
+}
+
 function titleFromId(id) {
   return id.split(/[-_ ]+/).filter(Boolean).map((w) => w[0].toUpperCase() + w.slice(1)).join(' ');
 }
@@ -73,7 +97,7 @@ function pickOne(files, preferredNames, id, kind) {
   return files[0];
 }
 
-function buildFigure(id) {
+async function buildFigure(id) {
   const dir = path.join(FIG_DIR, id);
   const top = fs.readdirSync(dir).filter(visible).filter((f) => fs.statSync(path.join(dir, f)).isFile()).sort();
 
@@ -135,18 +159,37 @@ function buildFigure(id) {
   // Points are fractions (0..1) of the photo's width/height; the photo name is
   // the file name without extension. Photos without an entry use "default",
   // or the whole photo if there is none.
-  let areas = null;
+  let manual = {};
   const areasFile = [path.join(photoDir, `${id}-areas.json`), path.join(photoDir, 'areas.json')].find((f) => fs.existsSync(f));
+  const ok = (p) => Array.isArray(p) && p.length >= 3 && p.every((q) => Array.isArray(q) && q.length === 2 && q.every((v) => typeof v === 'number'));
   if (areasFile) {
     try {
       const raw = JSON.parse(fs.readFileSync(areasFile, 'utf8'));
-      const ok = (p) => Array.isArray(p) && p.length >= 3 && p.every((q) => Array.isArray(q) && q.length === 2 && q.every((v) => typeof v === 'number'));
-      const byName = {};
-      for (const [k, v] of Object.entries(raw)) if (ok(v)) byName[k.toLowerCase()] = v;
-      areas = photos.map((ph) => byName[path.parse(ph).name.toLowerCase()] || byName.default || null);
-      if (!areas.some(Boolean)) areas = null;
-    } catch (e) { warn(id, `photos/${path.basename(areasFile)} is not valid JSON (${e.message}) — matching uses whole photos`); }
+      for (const [k, v] of Object.entries(raw)) if (ok(v)) manual[k.toLowerCase()] = v;
+    } catch (e) { warn(id, `photos/${path.basename(areasFile)} is not valid JSON (${e.message}) — ignoring it`); }
   }
+  let auto = {};
+  let autoInfo = '';
+  if (meta.autoArea !== false && photos.length >= 3) {
+    const mod = await autoAreasModule();
+    if (mod) {
+      try {
+        const r = await mod.autoAreasFor(photoDir, photos.map((ph) => path.join(ROOT, ph)));
+        for (const [k, v] of Object.entries(r.areas)) if (ok(v)) auto[k.toLowerCase()] = v;
+        const weak = Object.entries(r.stats).filter(([, s]) => !s.cover).map(([n]) => n);
+        autoInfo = r.cached ? 'auto areas unchanged' : `auto areas computed${weak.length ? `, none for: ${weak.join(', ')}` : ''}`;
+      } catch (e) { warn(id, `automatic match areas failed (${e.message})`); }
+    }
+  }
+  const src = { manual: 0, auto: 0, shared: 0 };
+  let areas = photos.map((ph) => {
+    const n = path.parse(ph).name.toLowerCase();
+    if (manual[n]) { src.manual++; return manual[n]; }
+    if (auto[n]) { src.auto++; return auto[n]; }
+    if (manual.default) { src.shared++; return manual.default; }
+    return null;
+  });
+  if (!areas.some(Boolean)) areas = null;
 
   // Animation frames — numbered images in animation/, in number order
   const animDir = path.join(dir, 'animation');
@@ -176,6 +219,7 @@ function buildFigure(id) {
     audio,
     photos,
     ...(areas ? { areas } : {}),
+    _areaInfo: { ...src, note: autoInfo },
     animation,
     fps,
     scale,
@@ -185,13 +229,19 @@ function buildFigure(id) {
 const ids = fs.readdirSync(FIG_DIR).filter(visible).filter((f) => fs.statSync(path.join(FIG_DIR, f)).isDirectory());
 console.log(`Berlin Kvetch — building figures/index.json (${ids.length} figures, image tool: ${CONVERTER || 'none'})`);
 
-const figures = ids.map(buildFigure)
+const built = [];
+for (const id of ids) built.push(await buildFigure(id));
+const figures = built
   .sort((a, b) => a.order - b.order || a.title.localeCompare(b.title))
   .map(({ order, ...f }) => f);
+const areaInfo = new Map(figures.map((f) => [f.id, f._areaInfo]));
+for (const f of figures) delete f._areaInfo;
 
 for (const f of figures) {
-  const nAreas = f.areas ? f.areas.filter(Boolean).length : 0;
-  console.log(`  ✓ ${f.id}: drawing ${f.drawing ? 'yes' : 'NO'}, audio ${f.audio ? 'yes' : 'NO'}, ${f.photos.length} photos${f.photos.length ? ` (${nAreas} with match area)` : ''}, ${f.animation.length} animation frames`);
+  const a = areaInfo.get(f.id);
+  const parts = [a.auto && `${a.auto} automatic`, a.manual && `${a.manual} hand-drawn`, a.shared && `${a.shared} shared`].filter(Boolean);
+  const areaTxt = f.photos.length ? ` (match areas: ${parts.length ? parts.join(', ') : 'none, whole photos'}${a.note ? `; ${a.note}` : ''})` : '';
+  console.log(`  ✓ ${f.id}: drawing ${f.drawing ? 'yes' : 'NO'}, audio ${f.audio ? 'yes' : 'NO'}, ${f.photos.length} photos${areaTxt}, ${f.animation.length} animation frames`);
 }
 
 fs.writeFileSync(path.join(FIG_DIR, 'index.json'), JSON.stringify({ figures }, null, 2) + '\n');

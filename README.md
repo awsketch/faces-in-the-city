@@ -53,9 +53,11 @@ photos, animation frames), and publishes.
 
 | URL | Opens |
 |---|---|
-| `/?f=worm-man` | camera with the Worm Man overlay (this is what the QR encodes) |
 | `/?f=worm-man#listen` | player (only if already unlocked) |
 | `/#collection` | collection |
+| `/find.html` | the camera — the **only** way to unlock a figure is the camera match (no Unlock button, test URL options ignored) |
+| `/?f=worm-man` (old QR links) | that figure's player if already unlocked, otherwise the camera |
+| `/demo` | **demo** for showing the app anywhere: same app, but the camera has a figure picker + **Unlock** button (no camera → a photo of the spot). Demo unlocks last for the browser session only and never appear in the real collection. Test options only work here: `find.html?demo&unlock=15&show=5&spread=0.25`, `find.html?demo&celebrate=<id>` |
 
 ## QR codes
 
@@ -63,7 +65,6 @@ Each QR code encodes one plain link, `https://berlin-kvetch.chismes.de/?f=<figur
 
 | Figure | QR link |
 |---|---|
-| Piano Face | `https://berlin-kvetch.chismes.de/?f=piano-face` |
 | Worm Man | `https://berlin-kvetch.chismes.de/?f=worm-man` |
 | Rosa Needs Sun | `https://berlin-kvetch.chismes.de/?f=rosa-needs-sun` |
 | Claudia Doesn't Get It | `https://berlin-kvetch.chismes.de/?f=claudia-doesnt-get-it` |
