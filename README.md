@@ -153,7 +153,19 @@ Internal, unlisted (`noindex`), not linked from the app: **https://berlin-kvetch
     standpoint. Without a camera (computer) the photo is shown instead, so drawings can be lined up at home.
   - Top line of the panel: GPS accuracy and distance/direction to the spot saved in `meta.json`.
     **Copy GPS** gives a `"location"` block with the current position. **Map** opens the saved spot.
-  - **Snapshot** saves the current camera frame as `<figure>-<date>.jpg` for `photos/`.
+  - **Snapshot** saves the current camera frame. First pick its type:
+    - **Reference**: becomes a match photo
+    - **Test**: kept apart; every build checks whether it would unlock
+    - **Not here**: taken a few metres away or at a similar façade; every build checks it stays locked
+
+    File name `<figure>--<type>--<date>.jpg`. The JPG carries a data record: GPS + accuracy,
+    compass direction, drawing size and the drawing's position in the frame.
+  - Move all snapshots (all figures mixed) into **`inbox/`** in the project. The next build files them:
+    Reference → `figures/<figure>/photos/`, Test / Not here → `figures/<figure>/tests/`.
+    It also fills `location` and `scale` in `meta.json` from the snapshots **if they are missing**
+    (GPS readings worse than ±15 m are ignored; existing values are never overwritten, only
+    differences reported) and prints the **field test**: per figure "would unlock x/y tests, z wrong
+    unlocks", with inliers per snapshot (also in `figures/field-test.json`).
 - Nothing is saved to the app's collection. Then run `node tools/build.mjs` / `./push.sh` as usual.
 
 ## Running locally

@@ -40,9 +40,10 @@ const WEAK = 0.6;           // an area smaller than this share of the figure's m
                             // it gets the area of its best-matching strong photo projected on top
 
 // ---------- OpenCV (WebAssembly, initialises asynchronously) ----------
+export const getCv = () => CV;   // after loadCv()
 // The module object is a "thenable": never await it or resolve a promise with it.
 let CV = null;
-function loadCv() {
+export function loadCv() {
   if (CV) return Promise.resolve();
   const cv = require('@techstark/opencv-js');
   return new Promise((resolve, reject) => {
@@ -62,14 +63,14 @@ function decode(file) {
   throw new Error('unsupported format ' + e);
 }
 
-function grayOf(file) {
+export function grayOf(file, maxSide = MAX_SIDE) {
   const cv = CV;
   const { width, height, data } = decode(file);
   const rgba = cv.matFromImageData({ data: new Uint8ClampedArray(data.buffer, data.byteOffset, data.length), width, height });
   const gray = new cv.Mat();
   cv.cvtColor(rgba, gray, cv.COLOR_RGBA2GRAY);
   rgba.delete();
-  const k = Math.min(1, MAX_SIDE / Math.max(width, height));
+  const k = Math.min(1, maxSide / Math.max(width, height));
   if (k < 1) {
     const small = new cv.Mat();
     cv.resize(gray, small, new cv.Size(Math.round(width * k), Math.round(height * k)), 0, 0, cv.INTER_AREA);

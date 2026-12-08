@@ -58,3 +58,10 @@
 .b-row--btns .btn { min-height: 34px; padding: 0 10px; font-size: 11px; text-decoration: none; display: inline-flex; align-items: center; }
 .b-row--btns .material-symbols-outlined { font-size: 16px; }
 .b-toast { min-height: 1.2em; margin: 6px 0 0; color: var(--line-soft); font-size: 10px; }
+
+/* Snapshot type (Reference / Test / Not here) */
+.b-types { align-items: center; margin-bottom: 4px; }
+.b-types__label { color: var(--line-soft); font-size: 10px; margin-right: 2px; }
+.b-type { min-height: 30px; padding: 0 10px; border: 1.5px solid var(--paper); background: none; color: var(--paper);
+  font: 600 10px/1 var(--font-body); letter-spacing: .1em; text-transform: uppercase; cursor: pointer; }
+.b-type.is-on { background: var(--paper); color: var(--ink); }

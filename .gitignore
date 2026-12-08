@@ -20,3 +20,7 @@ yarn-error.log*
 Thumbs.db
 
 _t.mjs
+
+# builders-page snapshots waiting to be sorted (tools/build.mjs empties it)
+inbox/*
+!inbox/README.md

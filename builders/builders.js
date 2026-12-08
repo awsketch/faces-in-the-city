@@ -8,7 +8,12 @@
 //   Ref. photo slider = fade a reference photo over the live image, ‹ › to switch photos
 //   Copy size → "scale" for meta.json (same geometry as the app camera)
 //   Copy GPS here → "location" block for meta.json from the phone's current position
-//   Snapshot → saves the current camera frame (for photos/)
+//   Snapshot → saves the current camera frame as <figure>--<type>--<date>.jpg, type =
+//     Reference (becomes a match photo) · Test (checked on every build: would it unlock?)
+//     · Not here (taken near the spot, must NOT unlock). Put all of them into inbox/ in the
+//     project; tools/build.mjs files them. Each JPG carries a data record in a JPEG comment
+//     ("KVETCH:{…}"): figure, type, time, GPS + accuracy, compass heading, drawing size
+//     and the drawing's box in the frame — build.mjs fills meta.json location/scale from it.
 // Nothing is written to the app's unlock store.
 
 (async function () {
@@ -288,28 +293,106 @@
   }
   function compass(b) { return ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'][Math.round(b / 45) % 8]; }
 
-  // ---------- Snapshot (camera frame only, for photos/) ----------
+  // ---------- Snapshot type ----------
+  let snapType = 'ref';
+  const TYPE_HINT = {
+    ref: 'Becomes a match photo for this figure.',
+    test: 'Kept apart: every build checks it would unlock.',
+    nothere: 'Take it a few metres away / at a similar façade: must NOT unlock.',
+  };
+  document.querySelectorAll('.b-type').forEach((b) => b.addEventListener('click', () => {
+    snapType = b.dataset.type;
+    document.querySelectorAll('.b-type').forEach((x) => {
+      x.classList.toggle('is-on', x === b);
+      x.setAttribute('aria-checked', String(x === b));
+    });
+    $('type-hint').textContent = TYPE_HINT[snapType];
+  }));
+
+  // ---------- Compass (which way the phone points) ----------
+  let heading = null, compassAsked = false;
+  function onOrient(e) {
+    if (typeof e.webkitCompassHeading === 'number') heading = e.webkitCompassHeading;          // iPhone
+    else if (e.absolute && typeof e.alpha === 'number') heading = (360 - e.alpha) % 360;       // Android
+  }
+  async function startCompass() {             // must run inside a tap (iPhone permission)
+    if (compassAsked) return;
+    compassAsked = true;
+    try {
+      if (window.DeviceOrientationEvent && typeof DeviceOrientationEvent.requestPermission === 'function') {
+        if (await DeviceOrientationEvent.requestPermission() !== 'granted') return;
+      }
+      window.addEventListener('deviceorientationabsolute', onOrient);
+      window.addEventListener('deviceorientation', onOrient);
+    } catch {}
+  }
+
+  // Where the drawing sits in the camera frame, as fractions [x0, y0, x1, y1] of the frame.
+  // Video: object-fit cover; drawing: object-fit contain inside the overlay's padding, then
+  // the --dx/--dy/--fig-scale transform (included in getBoundingClientRect).
+  function drawingBox() {
+    if (!overlay.naturalWidth || !video.videoWidth || overlay.classList.contains('hidden')) return null;
+    const r = overlay.getBoundingClientRect(), k = r.width / (overlay.offsetWidth || 1);
+    const cs = getComputedStyle(overlay), pad = (p) => parseFloat(cs[p]) * k;
+    const cx0 = r.left + pad('paddingLeft'), cy0 = r.top + pad('paddingTop');
+    const cw = r.width - pad('paddingLeft') - pad('paddingRight'), ch = r.height - pad('paddingTop') - pad('paddingBottom');
+    const ia = overlay.naturalWidth / overlay.naturalHeight;
+    const w = Math.min(cw, ch * ia), h = w / ia;
+    const x0 = cx0 + (cw - w) / 2, y0 = cy0 + (ch - h) / 2;
+    const vr = video.getBoundingClientRect(), vw = video.videoWidth, vh = video.videoHeight;
+    const s = Math.max(vr.width / vw, vr.height / vh);
+    const ox = vr.left + (vr.width - vw * s) / 2, oy = vr.top + (vr.height - vh * s) / 2;
+    const fx = (x) => Math.round(((x - ox) / s / vw) * 1000) / 1000, fy = (y) => Math.round(((y - oy) / s / vh) * 1000) / 1000;
+    return [fx(x0), fy(y0), fx(x0 + w), fy(y0 + h)];
+  }
+
+  // Inserts a JPEG comment segment (FF FE) right after the start marker.
+  function withComment(bytes, text) {
+    const data = new TextEncoder().encode(text);
+    const len = data.length + 2;
+    const out = new Uint8Array(bytes.length + len + 2);
+    out.set(bytes.subarray(0, 2), 0);
+    out[2] = 0xff; out[3] = 0xfe; out[4] = len >> 8; out[5] = len & 0xff;
+    out.set(data, 6);
+    out.set(bytes.subarray(2), 6 + data.length);
+    return out;
+  }
+
+  // ---------- Snapshot (camera frame + data record → inbox/) ----------
   $('btn-snap').addEventListener('click', async () => {
     if (!stream || video.readyState < 2) { toast('No camera image'); return; }
+    if (!compassAsked) { await startCompass(); await new Promise((r) => setTimeout(r, 400)); }
     const c = document.createElement('canvas');
     c.width = video.videoWidth; c.height = video.videoHeight;
     c.getContext('2d').drawImage(video, 0, 0);
     const blob = await new Promise((r) => c.toBlob(r, 'image/jpeg', 0.92));
     const d = new Date(), z = (n) => String(n).padStart(2, '0');
-    const name = `${fig.id}-${d.getFullYear()}${z(d.getMonth() + 1)}${z(d.getDate())}-${z(d.getHours())}${z(d.getMinutes())}${z(d.getSeconds())}.jpg`;
-    const file = new File([blob], name, { type: 'image/jpeg' });
+    const stamp = `${d.getFullYear()}${z(d.getMonth() + 1)}${z(d.getDate())}-${z(d.getHours())}${z(d.getMinutes())}${z(d.getSeconds())}`;
+    const name = `${fig.id}--${snapType}--${stamp}.jpg`;
+    const record = {
+      v: 1, figure: fig.id, type: snapType, time: d.toISOString(),
+      gps: here ? { lat: +here.latitude.toFixed(6), lng: +here.longitude.toFixed(6), acc: Math.round(here.accuracy) } : null,
+      heading: heading == null ? null : Math.round(heading),
+      scale: +scale.toFixed(3), offset: [Math.round(dx), Math.round(dy)],
+      drawingBox: drawingBox(),
+      frame: [video.videoWidth, video.videoHeight], screen: [innerWidth, innerHeight],
+    };
+    const bytes = withComment(new Uint8Array(await blob.arrayBuffer()), 'KVETCH:' + JSON.stringify(record));
+    const file = new File([bytes], name, { type: 'image/jpeg' });
+    const label = { ref: 'Reference', test: 'Test', nothere: 'Not here' }[snapType];
+    const gpsTxt = record.gps ? `GPS ±${record.gps.acc} m` : 'no GPS';
     try {
       if (navigator.canShare && navigator.canShare({ files: [file] })) {
         await navigator.share({ files: [file], title: name });
-        toast(`Saved ${name} — put it in figures/${fig.id}/photos/`);
+        toast(`${label} saved (${gpsTxt}) — move it to inbox/ in the project`);
         return;
       }
     } catch (err) { if (err && err.name === 'AbortError') return; }
     const a = document.createElement('a');
-    a.href = URL.createObjectURL(blob); a.download = name;
+    a.href = URL.createObjectURL(file); a.download = name;
     document.body.appendChild(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(a.href), 4000);
-    toast(`Downloaded ${name} — put it in figures/${fig.id}/photos/`);
+    toast(`${label} downloaded (${gpsTxt}) — move it to inbox/ in the project`);
   });
 
   // ---------- Panel ----------

@@ -17,6 +17,14 @@
 //   - the animation : numbered frames inside animation/ (01.png, 02.png, …),
 //                     played like a gif while the audio plays; 01 = the drawing
 //   - meta.json     : optional — title, subtitle, location {name, lat, lng}, order, fps, scale
+//                     location and scale are filled in automatically from builders-page
+//                     snapshots when missing (never overwritten; differences are reported)
+//   - tests/        : builders-page snapshots of type Test / Not here — not used for matching;
+//                     every build checks them (tools/field-test.mjs) and prints the result,
+//                     also saved to figures/field-test.json
+//
+// Before that, inbox/ is emptied: snapshots (<figure>--<type>--<date>.jpg) go to
+// figures/<figure>/photos/ (Reference) or figures/<figure>/tests/ (Test, Not here).
 //
 // Photos are shrunk to small JPGs in photos/_web/ (the matcher only needs
 // ~224px; full phone photos would make the page download tens of MB at the
@@ -30,6 +38,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { sortInbox, readRecord, snapshotType, suggestMeta, metres } from './snapshots.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const FIG_DIR = path.join(ROOT, 'figures');
@@ -67,22 +76,59 @@ function toWebJpg(src, dest) {
 
 // Automatic match areas need OpenCV + image decoders (tools/node_modules, not pushed).
 // Installed on first use; without them the build still works, just without auto areas.
-let autoMod;
-async function autoAreasModule() {
-  if (autoMod !== undefined) return autoMod;
-  const load = () => import(pathToFileURL(path.join(ROOT, 'tools', 'auto-areas.mjs')).href);
-  try { autoMod = await load(); }
+const toolMods = {};
+let installTried = false;
+async function loadTool(file, what) {
+  if (file in toolMods) return toolMods[file];
+  const load = () => import(pathToFileURL(path.join(ROOT, 'tools', file)).href);
+  try { toolMods[file] = await load(); }
   catch {
-    console.log('  … installing the helpers for automatic match areas (one time, needs internet)');
     try {
+      if (installTried) throw new Error('helpers missing');
+      installTried = true;
+      console.log('  … installing the build helpers (one time, needs internet)');
       execFileSync('npm', ['install', '--no-audit', '--no-fund', '--silent'], { cwd: path.join(ROOT, 'tools'), stdio: 'inherit' });
-      autoMod = await load();
+      toolMods[file] = await load();
     } catch (e) {
-      console.warn(`  ! automatic match areas skipped (${e.message.split('\n')[0]}) — run "npm install" in tools/ once`);
-      autoMod = null;
+      console.warn(`  ! ${what} skipped (${e.message.split('\n')[0]}) — run "npm install" in tools/ once`);
+      toolMods[file] = null;
     }
   }
-  return autoMod;
+  return toolMods[file];
+}
+const autoAreasModule = () => loadTool('auto-areas.mjs', 'automatic match areas');
+
+// location / scale from builders-page snapshots (Reference + Test), only where meta.json has none
+function fillMetaFromSnapshots(id, dir, meta) {
+  const files = [];
+  for (const sub of ['photos', 'tests']) {
+    const d = path.join(dir, sub);
+    if (fs.existsSync(d)) for (const f of fs.readdirSync(d)) if (/\.jpe?g$/i.test(f) && !f.startsWith('.')) files.push(path.join(d, f));
+  }
+  const recs = files.map((f) => [f, readRecord(f)]).filter(([f, r]) => r && snapshotType(f, r) !== 'nothere').map(([, r]) => r);
+  if (!recs.length) return meta;
+  const sug = suggestMeta(recs);
+  const next = { ...meta };
+  const notes = [];
+  const loc = meta.location || {};
+  if (sug.location) {
+    if (typeof loc.lat !== 'number' || typeof loc.lng !== 'number') {
+      next.location = { name: loc.name || 'Berlin', lat: sug.location.lat, lng: sug.location.lng };
+      notes.push(`location set from snapshots (${sug.location.lat}, ${sug.location.lng}, GPS ±${sug.location.acc} m)`);
+    } else {
+      const d = metres(loc, sug.location);
+      if (d > 30) warn(id, `snapshots were taken ${Math.round(d)} m from the location in meta.json (${sug.location.lat}, ${sug.location.lng}) — check it`);
+    }
+  }
+  if (sug.scale) {
+    if (typeof meta.scale !== 'number') { next.scale = sug.scale; notes.push(`scale set from snapshots (${sug.scale})`); }
+    else if (Math.abs(sug.scale - meta.scale) / meta.scale > 0.15) warn(id, `snapshots use size ${sug.scale}, meta.json has scale ${meta.scale} — change it there if the snapshots are right`);
+  }
+  if (notes.length) {
+    fs.writeFileSync(path.join(dir, 'meta.json'), JSON.stringify(next, null, 2) + '\n');
+    for (const n of notes) console.log(`  + ${id}: ${n} → meta.json`);
+  }
+  return next;
 }
 
 function titleFromId(id) {
@@ -106,6 +152,7 @@ async function buildFigure(id) {
     try { meta = JSON.parse(fs.readFileSync(path.join(dir, 'meta.json'), 'utf8')); }
     catch (e) { warn(id, `meta.json is not valid JSON (${e.message}) — ignoring it`); }
   }
+  meta = fillMetaFromSnapshots(id, dir, meta);
 
   // Files in a subfolder (drawing/, audio/) win; files at the top level still work.
   const sub = (name) => {
@@ -229,6 +276,14 @@ async function buildFigure(id) {
 const ids = fs.readdirSync(FIG_DIR).filter(visible).filter((f) => fs.statSync(path.join(FIG_DIR, f)).isDirectory());
 console.log(`Berlin Kvetch — building figures/index.json (${ids.length} figures, image tool: ${CONVERTER || 'none'})`);
 
+// inbox/ → the figures' photos/ and tests/
+{
+  const { moved, left } = sortInbox(ROOT, ids);
+  const label = { ref: 'reference photo', test: 'test', nothere: 'not-here test' };
+  for (const m of moved) console.log(`  → inbox/${m.file} → ${m.to} (${label[m.type]})`);
+  for (const l of left) console.warn(`  ! inbox/${l.file} stays: ${l.why}`);
+}
+
 const built = [];
 for (const id of ids) built.push(await buildFigure(id));
 const figures = built
@@ -246,3 +301,32 @@ for (const f of figures) {
 
 fs.writeFileSync(path.join(FIG_DIR, 'index.json'), JSON.stringify({ figures }, null, 2) + '\n');
 console.log('  → figures/index.json written');
+
+// Field test: would the test snapshots unlock, and do the "not here" ones stay locked?
+{
+  const ft = await loadTool('field-test.mjs', 'field test');
+  if (ft) {
+    try {
+      const res = await ft.fieldTest(ROOT, figures);
+      const ids2 = Object.keys(res);
+      if (ids2.length) {
+        console.log(`Field test (unlock = ${ft.UNLOCK}+ inliers, spread ${ft.MIN_SPREAD}+):`);
+        for (const id of ids2) {
+          const rs = res[id], tests = rs.filter((r) => r.type !== 'nothere'), nh = rs.filter((r) => r.type === 'nothere');
+          const parts = [];
+          if (tests.length) parts.push(`would unlock ${tests.filter((r) => r.ok).length}/${tests.length} tests`);
+          if (nh.length) parts.push(`${nh.filter((r) => !r.ok).length}/${nh.length} wrong unlocks`);
+          console.log(`  ${rs.every((r) => r.ok) ? '✓' : '!'} ${id}: ${parts.join(', ')}`);
+          for (const r of rs) {
+            if (r.error) { console.log(`      ${r.file}: unreadable (${r.error})`); continue; }
+            const what = r.type === 'nothere'
+              ? (r.ok ? `stays locked (max ${r.inliers} inliers${r.id ? ', ' + r.id : ''})` : `WRONG: would unlock ${r.id} (${r.inliers} inliers, spread ${r.spread})`)
+              : (r.ok ? `unlocks (${r.inliers} inliers, spread ${r.spread})` : `would NOT unlock (${r.inliers} inliers, spread ${r.spread})`);
+            console.log(`      ${r.file}: ${what}`);
+          }
+        }
+        fs.writeFileSync(path.join(FIG_DIR, 'field-test.json'), JSON.stringify({ made: new Date().toISOString(), unlock: ft.UNLOCK, spread: ft.MIN_SPREAD, results: res }, null, 1) + '\n');
+      } else if (fs.existsSync(path.join(FIG_DIR, 'field-test.json'))) fs.rmSync(path.join(FIG_DIR, 'field-test.json'));
+    } catch (e) { console.warn(`  ! field test failed (${e.message})`); }
+  }
+}
