@@ -1,10 +1,10 @@
 # Berlin Kvetch
 
 Cartoon figures hidden on objects around Berlin. Each figure has a
-transparent card with the drawing, a tiny map and a QR code:
+transparent card with the drawing and a tiny map (no QR codes):
 
 1. The map on the card leads to the spot; the drawing on the card shows what to look for.
-2. Scanning the QR code opens the app **straight into the camera**, with the drawing as overlay.
+2. At the spot, open the app and tap **Open camera**.
 3. When the camera frame matches the reference photos of the object, the sound player opens.
    The figure only talks while the round **Kvetch** button is held: press = play (and the
    figure animates), release = pause (and the figure freezes on its drawing).
@@ -13,13 +13,13 @@ transparent card with the drawing, a tiny map and a QR code:
 Static site — HTML / CSS / JS, no framework. Unlocks are remembered per browser.
 
 **Live at https://berlin-kvetch.chismes.de** (statichost.eu, custom subdomain).
-QR links: `https://berlin-kvetch.chismes.de/?f=<figure-folder>` — e.g. `?f=worm-man`.
+Direct figure links: `https://berlin-kvetch.chismes.de/?f=<figure-folder>` — e.g. `?f=worm-man`.
 
 ## Folders
 
 ```
 index.html        the app (camera · player · collection)
-cards.html        print sheet for the cards (drawing + map + QR) — not linked from the app
+cards.html        print sheet for the cards (drawing + map) — not linked from the app
 js/app.js         views, camera, unlock, player, collection
 js/alignment.js   photo matching (MobileNet embeddings, loaded only on the camera)
 css/style.css     Editorial Noir styling (design/DESIGN.md)
@@ -56,41 +56,28 @@ photos, animation frames), and publishes.
 | `/?f=worm-man#listen` | player (only if already unlocked) |
 | `/#collection` | collection |
 | `/find.html` | the camera — the **only** way to unlock a figure is the camera match (no Unlock button, test URL options ignored) |
-| `/?f=worm-man` (old QR links) | that figure's player if already unlocked, otherwise the camera |
+| `/?f=worm-man` | that figure's player if already unlocked, otherwise the camera |
 | `/demo` | **demo** for showing the app anywhere: same app, but the camera has a figure picker + **Unlock** button (no camera → a photo of the spot). Demo unlocks last for the browser session only and never appear in the real collection. Test options only work here: `find.html?demo&unlock=15&show=5&spread=0.25`, `find.html?demo&celebrate=<id>` |
 
-## QR codes
+## Figure links
 
-Each QR code encodes one plain link, `https://berlin-kvetch.chismes.de/?f=<figure-folder>`:
+Each figure has a direct link, `https://berlin-kvetch.chismes.de/?f=<figure-folder>`:
 
-| Figure | QR link |
+| Figure | Link |
 |---|---|
 | Worm Man | `https://berlin-kvetch.chismes.de/?f=worm-man` |
 | Rosa Needs Sun | `https://berlin-kvetch.chismes.de/?f=rosa-needs-sun` |
 | Claudia Doesn't Get It | `https://berlin-kvetch.chismes.de/?f=claudia-doesnt-get-it` |
-| Cunty Little Sphynx | `https://berlin-kvetch.chismes.de/?f=cunty-little-sphynx` |
-| Cunty Sphynx | `https://berlin-kvetch.chismes.de/?f=cunty-sphynx` |
+| Lil Sphynx | `https://berlin-kvetch.chismes.de/?f=lil-sphynx` |
+| Sphynx | `https://berlin-kvetch.chismes.de/?f=sphynx` |
 | Fritz the Disappointed Optimist | `https://berlin-kvetch.chismes.de/?f=fritz-the-disappointed-optimist` |
 | Kevin the Imp | `https://berlin-kvetch.chismes.de/?f=kevin-the-imp` |
 | Klaus the Rules Guy | `https://berlin-kvetch.chismes.de/?f=klaus-the-rules-guy` |
 | Worm Orgy | `https://berlin-kvetch.chismes.de/?f=worm-orgy` |
 | Sad Lego (test figure) | `https://berlin-kvetch.chismes.de/?f=sad-lego` |
 
-A new figure gets `?f=` + its folder name in `figures/`.
-
-**How they are made:** `cards.html` draws them in the browser with the
-open-source JavaScript library **qrcode-generator 1.4.4** (Kazuhiko Arase,
-loaded from cdn.jsdelivr.net), error correction level **M**, output as SVG.
-No external QR service, no tracking or redirect: the link is in the code itself,
-so printed cards keep working as long as the domain and folder names stay the same.
-
-**To make them again:**
-1. Run `./push.sh` (or `Push to website.command`) so the live site is current.
-2. Open `https://berlin-kvetch.chismes.de/cards.html`.
-3. Check the "App address" field at the top reads `https://berlin-kvetch.chismes.de/`
-   (not `localhost`); if not, fix it and click "Update codes".
-4. Print, or copy a link from the table above into any other QR generator
-   (any generator works, since the code only contains the plain link).
+A new figure gets `?f=` + its folder name in `figures/`. Folder names can be
+changed freely (no printed QR codes depend on them).
 
 ## Making the cards
 
@@ -105,10 +92,9 @@ averaged; the live frame unlocks at cosine similarity ≥ 0.78
 (`ALIGN_THRESHOLD` in `js/app.js`). The manual **Unlock** button on the
 camera is temporary until matching is proven in the field.
 
-## Test: finding a figure without a QR code (`find.html`)
+## Finding a figure with the camera (`find.html`)
 
 Unlisted test page: **https://berlin-kvetch.chismes.de/find.html** (add `?debug=1` for the readout).
-The live app and the QR links are not affected.
 
 1. **GPS pre-filter** — only figures within 75 m of the phone are checked. Figures
    without `lat`/`lng` in `meta.json` are always checked; no GPS permission → all are checked.

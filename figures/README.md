@@ -1,8 +1,7 @@
 # figures/
 
 One folder per figure. The folder name is the figure's id — it ends up in
-the QR code (`?f=<folder-name>`), so keep it lowercase with dashes and
-don't rename it after cards are printed.
+the figure's link (`?f=<folder-name>`), so keep it lowercase with dashes.
 
 ```
 figures/

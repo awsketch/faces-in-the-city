@@ -1,7 +1,7 @@
-# Cunty Sphynx — drop files here
+# Sphynx — drop files here
 
 ```
-cunty-sphynx/
+sphynx/
 ├── meta.json    ← title, subtitle, location (lat/lng for the map on the card)
 ├── drawing/     ← the cartoon: PNG with transparent background or SVG works best
 ├── audio/       ← the sound: mp3 or m4a
@@ -13,7 +13,7 @@ cunty-sphynx/
 - Photos: 6–10 from the exact spot the card points to, in different light
   and weather. iPhone HEIC files are fine — they get converted on build.
 - Match area: after pushing the photos, draw the main object on each photo in
-  `tools/area.html` and save `cunty-sphynx-areas.json` here in `photos/` (then push again).
+  `tools/area.html` and save `sphynx-areas.json` here in `photos/` (then push again).
 - Animation: numbered PNGs (01, 02, 03 …) with transparent background. They
   loop like a gif while the Kvetch button is held; on release the figure
   rests on the drawing. Speed: "fps" in meta.json (default 8).

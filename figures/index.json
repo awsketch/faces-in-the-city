@@ -992,45 +992,45 @@
       "scale": 1.25
     },
     {
-      "id": "cunty-little-sphynx",
-      "title": "Cunty Little Sphynx",
+      "id": "lil-sphynx",
+      "title": "Lil Sphynx",
       "subtitle": "",
       "location": {
         "name": "Berlin",
         "lat": null,
         "lng": null
       },
-      "drawing": "figures/cunty-little-sphynx/drawing/lil sphnx 1.png",
+      "drawing": "figures/lil-sphynx/drawing/lil sphnx 1.png",
       "audio": null,
       "photos": [],
       "animation": [
-        "figures/cunty-little-sphynx/animation/lil sphnx 1.png",
-        "figures/cunty-little-sphynx/animation/lil sphnx 2.png",
-        "figures/cunty-little-sphynx/animation/lil sphnx 3.png",
-        "figures/cunty-little-sphynx/animation/lil sphnx 4.png",
-        "figures/cunty-little-sphynx/animation/lil sphnx 5.png",
-        "figures/cunty-little-sphynx/animation/lil sphnx 6.png"
+        "figures/lil-sphynx/animation/lil sphnx 1.png",
+        "figures/lil-sphynx/animation/lil sphnx 2.png",
+        "figures/lil-sphynx/animation/lil sphnx 3.png",
+        "figures/lil-sphynx/animation/lil sphnx 4.png",
+        "figures/lil-sphynx/animation/lil sphnx 5.png",
+        "figures/lil-sphynx/animation/lil sphnx 6.png"
       ],
       "fps": 3,
       "scale": 1
     },
     {
-      "id": "cunty-sphynx",
-      "title": "Cunty Sphynx",
+      "id": "sphynx",
+      "title": "Sphynx",
       "subtitle": "",
       "location": {
         "name": "Berlin",
         "lat": null,
         "lng": null
       },
-      "drawing": "figures/cunty-sphynx/drawing/sphynx 1.png",
+      "drawing": "figures/sphynx/drawing/sphynx 1.png",
       "audio": null,
       "photos": [],
       "animation": [
-        "figures/cunty-sphynx/animation/sphynx 1.png",
-        "figures/cunty-sphynx/animation/sphynx 2.png",
-        "figures/cunty-sphynx/animation/sphynx 3.png",
-        "figures/cunty-sphynx/animation/sphynx 4.png"
+        "figures/sphynx/animation/sphynx 1.png",
+        "figures/sphynx/animation/sphynx 2.png",
+        "figures/sphynx/animation/sphynx 3.png",
+        "figures/sphynx/animation/sphynx 4.png"
       ],
       "fps": 3,
       "scale": 1
