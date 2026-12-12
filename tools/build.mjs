@@ -38,7 +38,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { sortInbox, readRecord, snapshotType, suggestMeta, metres } from './snapshots.mjs';
+import { unpackInbox, sortInbox, readRecord, snapshotType, suggestMeta, metres } from './snapshots.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const FIG_DIR = path.join(ROOT, 'figures');
@@ -278,6 +278,9 @@ console.log(`Berlin Kvetch — building figures/index.json (${ids.length} figure
 
 // inbox/ → the figures' photos/ and tests/
 {
+  const { unpacked, failed } = unpackInbox(ROOT);
+  for (const u of unpacked) console.log(`  → inbox/${u.zip}: ${u.files} snapshots unpacked${u.restored ? ` (${u.restored} data records restored from session.json)` : ''}`);
+  for (const f of failed) console.warn(`  ! inbox/${f.zip} stays: ${f.why}`);
   const { moved, left } = sortInbox(ROOT, ids);
   const label = { ref: 'reference photo', test: 'test', nothere: 'not-here test' };
   for (const m of moved) console.log(`  → inbox/${m.file} → ${m.to} (${label[m.type]})`);

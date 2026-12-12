@@ -65,3 +65,10 @@
 .b-type { min-height: 30px; padding: 0 10px; border: 1.5px solid var(--paper); background: none; color: var(--paper);
   font: 600 10px/1 var(--font-body); letter-spacing: .1em; text-transform: uppercase; cursor: pointer; }
 .b-type.is-on { background: var(--paper); color: var(--ink); }
+
+/* Snapshot session (stored on the phone until exported as one ZIP) */
+.b-session { align-items: center; margin-top: 6px; }
+.b-gsession { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0; padding: 14px var(--margin); border-bottom: 1px solid var(--ink); }
+.b-gsession .btn { min-height: 34px; padding: 0 12px; font-size: 11px; }
+.sess-count.has-new { color: inherit; font-weight: 700; }
+.b-gsession .b-toast { width: 100%; margin: 0; color: inherit; }

@@ -3,8 +3,9 @@
   "subtitle": "",
   "location": {
     "name": "Berlin",
-    "lat": 52.500917,
-    "lng": 13.346417
+    "lat": 52.501139,
+    "lng": 13.346107
   },
-  "order": 4
+  "order": 4,
+  "scale": 0.69
 }

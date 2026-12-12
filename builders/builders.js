@@ -8,7 +8,9 @@
 //   Ref. photo slider = fade a reference photo over the live image, ‹ › to switch photos
 //   Copy size → "scale" for meta.json (same geometry as the app camera)
 //   Copy GPS here → "location" block for meta.json from the phone's current position
-//   Snapshot → saves the current camera frame as <figure>--<type>--<date>.jpg, type =
+//   Snapshot → stores the current camera frame in this phone's session (IndexedDB) as
+//     <figure>--<type>--<date>.jpg; Export ZIP saves all of them as ONE zip (→ Files, then
+//     inbox/ in the project). Nothing goes through the Photos app, which strips the data. Type =
 //     Reference (becomes a match photo) · Test (checked on every build: would it unlock?)
 //     · Not here (taken near the spot, must NOT unlock). Put all of them into inbox/ in the
 //     project; tools/build.mjs files them. Each JPG carries a data record in a JPEG comment
@@ -367,7 +369,7 @@
     c.getContext('2d').drawImage(video, 0, 0);
     const blob = await new Promise((r) => c.toBlob(r, 'image/jpeg', 0.92));
     const d = new Date(), z = (n) => String(n).padStart(2, '0');
-    const stamp = `${d.getFullYear()}${z(d.getMonth() + 1)}${z(d.getDate())}-${z(d.getHours())}${z(d.getMinutes())}${z(d.getSeconds())}`;
+    const stamp = `${d.getFullYear()}${z(d.getMonth() + 1)}${z(d.getDate())}-${z(d.getHours())}${z(d.getMinutes())}${z(d.getSeconds())}-${String(d.getMilliseconds()).padStart(3, '0')}`;
     const name = `${fig.id}--${snapType}--${stamp}.jpg`;
     const record = {
       v: 1, figure: fig.id, type: snapType, time: d.toISOString(),
@@ -378,22 +380,143 @@
       frame: [video.videoWidth, video.videoHeight], screen: [innerWidth, innerHeight],
     };
     const bytes = withComment(new Uint8Array(await blob.arrayBuffer()), 'KVETCH:' + JSON.stringify(record));
-    const file = new File([bytes], name, { type: 'image/jpeg' });
     const label = { ref: 'Reference', test: 'Test', nothere: 'Not here' }[snapType];
     const gpsTxt = record.gps ? `GPS ±${record.gps.acc} m` : 'no GPS';
     try {
-      if (navigator.canShare && navigator.canShare({ files: [file] })) {
-        await navigator.share({ files: [file], title: name });
-        toast(`${label} saved (${gpsTxt}) — move it to inbox/ in the project`);
-        return;
-      }
-    } catch (err) { if (err && err.name === 'AbortError') return; }
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(file); a.download = name;
-    document.body.appendChild(a); a.click(); a.remove();
-    setTimeout(() => URL.revokeObjectURL(a.href), 4000);
-    toast(`${label} downloaded (${gpsTxt}) — move it to inbox/ in the project`);
+      await Session.put({ name, bytes, record, exported: false });
+    } catch (err) {
+      console.error('Session store failed', err);
+      toast('Could not store the snapshot on this phone (private browsing?)');
+      return;
+    }
+    const n = await refreshSession();
+    toast(`${label} saved (${gpsTxt}) · ${n.total} in session — Export ZIP at the end`);
   });
+
+  // ---------- Session: snapshots stay on the phone until exported as one ZIP ----------
+  const Session = (() => {
+    let dbp = null;
+    const db = () => dbp || (dbp = new Promise((res, rej) => {
+      const r = indexedDB.open('kvetch-builders', 1);
+      r.onupgradeneeded = () => r.result.createObjectStore('snaps', { keyPath: 'name' });
+      r.onsuccess = () => res(r.result);
+      r.onerror = () => { dbp = null; rej(r.error); };
+    }));
+    const tx = async (mode, fn) => {
+      const d = await db();
+      return new Promise((res, rej) => {
+        const t = d.transaction('snaps', mode), st = t.objectStore('snaps');
+        let out; const q = fn(st);
+        if (q) q.onsuccess = () => { out = q.result; };
+        t.oncomplete = () => res(out);
+        t.onerror = () => rej(t.error);
+      });
+    };
+    return {
+      put: (item) => tx('readwrite', (st) => st.put(item)),
+      all: () => tx('readonly', (st) => st.getAll()),
+      clear: () => tx('readwrite', (st) => st.clear()),
+      markExported: (names) => tx('readwrite', (st) => {
+        const want = new Set(names);
+        st.openCursor().onsuccess = (e) => {
+          const c = e.target.result; if (!c) return;
+          if (want.has(c.value.name)) c.update({ ...c.value, exported: true });
+          c.continue();
+        };
+      }),
+    };
+  })();
+  try { navigator.storage?.persist?.(); } catch {}
+
+  async function refreshSession() {
+    let items = [];
+    try { items = await Session.all() || []; } catch {}
+    const total = items.length, fresh = items.filter((i) => !i.exported).length;
+    const txt = total ? `Session: ${total}${fresh ? ` (${fresh} not exported)` : ' (all exported)'}` : 'Session: empty';
+    document.querySelectorAll('.sess-count').forEach((el) => { el.textContent = txt; el.classList.toggle('has-new', fresh > 0); });
+    document.querySelectorAll('.js-export, .js-clear').forEach((b) => { b.disabled = !total; });
+    return { total, fresh };
+  }
+
+  // Minimal ZIP writer (stored, no compression — JPGs don't shrink anyway).
+  const CRC = (() => {
+    const t = new Uint32Array(256);
+    for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; }
+    return (b) => { let c = 0xffffffff; for (let i = 0; i < b.length; i++) c = t[(c ^ b[i]) & 0xff] ^ (c >>> 8); return (c ^ 0xffffffff) >>> 0; };
+  })();
+  function zip(entries) {                       // entries: [{ name, bytes: Uint8Array }]
+    const enc = new TextEncoder(), parts = [], central = [];
+    const d = new Date();
+    const dosTime = (d.getHours() << 11) | (d.getMinutes() << 5) | (d.getSeconds() >> 1);
+    const dosDate = ((d.getFullYear() - 1980) << 9) | ((d.getMonth() + 1) << 5) | d.getDate();
+    let off = 0;
+    for (const e of entries) {
+      const nm = enc.encode(e.name), crc = CRC(e.bytes), size = e.bytes.length;
+      const h = new DataView(new ArrayBuffer(30));
+      h.setUint32(0, 0x04034b50, true); h.setUint16(4, 20, true); h.setUint16(6, 0x0800, true);
+      h.setUint16(8, 0, true); h.setUint16(10, dosTime, true); h.setUint16(12, dosDate, true);
+      h.setUint32(14, crc, true); h.setUint32(18, size, true); h.setUint32(22, size, true);
+      h.setUint16(26, nm.length, true); h.setUint16(28, 0, true);
+      parts.push(new Uint8Array(h.buffer), nm, e.bytes);
+      const c = new DataView(new ArrayBuffer(46));
+      c.setUint32(0, 0x02014b50, true); c.setUint16(4, 20, true); c.setUint16(6, 20, true);
+      c.setUint16(8, 0x0800, true); c.setUint16(10, 0, true); c.setUint16(12, dosTime, true);
+      c.setUint16(14, dosDate, true); c.setUint32(16, crc, true); c.setUint32(20, size, true);
+      c.setUint32(24, size, true); c.setUint16(28, nm.length, true);
+      c.setUint32(42, off, true);
+      central.push(new Uint8Array(c.buffer), nm);
+      off += 30 + nm.length + size;
+    }
+    const cSize = central.reduce((s, b) => s + b.length, 0);
+    const end = new DataView(new ArrayBuffer(22));
+    end.setUint32(0, 0x06054b50, true); end.setUint16(8, entries.length, true);
+    end.setUint16(10, entries.length, true); end.setUint32(12, cSize, true); end.setUint32(16, off, true);
+    return new Blob([...parts, ...central, new Uint8Array(end.buffer)], { type: 'application/zip' });
+  }
+
+  async function exportSession() {
+    let items = [];
+    try { items = await Session.all() || []; } catch {}
+    if (!items.length) { toast('Session is empty'); return; }
+    const d = new Date(), z = (n) => String(n).padStart(2, '0');
+    const name = `kvetch-session-${d.getFullYear()}${z(d.getMonth() + 1)}${z(d.getDate())}-${z(d.getHours())}${z(d.getMinutes())}.zip`;
+    const records = items.map((i) => ({ file: i.name, ...i.record }));
+    const blob = zip([
+      ...items.map((i) => ({ name: i.name, bytes: new Uint8Array(i.bytes) })),
+      { name: 'session.json', bytes: new TextEncoder().encode(JSON.stringify({ v: 1, exported: d.toISOString(), snapshots: records }, null, 1)) },
+    ]);
+    const file = new File([blob], name, { type: 'application/zip' });
+    let done = false;
+    try {
+      if (navigator.canShare && navigator.canShare({ files: [file] })) {
+        await navigator.share({ files: [file] });
+        done = true;
+      }
+    } catch (err) { if (err && err.name === 'AbortError') { toast('Export cancelled — nothing lost'); return; } }
+    if (!done) {
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(file); a.download = name;
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+    }
+    await Session.markExported(items.map((i) => i.name)).catch(() => {});
+    await refreshSession();
+    toast(`${items.length} snapshots → ${name}. Save to Files, then put it in inbox/. Clear the session once it is there.`);
+  }
+  async function clearSession() {
+    const n = await refreshSession();
+    if (!n.total) return;
+    const q = n.fresh
+      ? `${n.fresh} snapshot(s) were never exported and will be lost. Clear anyway?`
+      : `Remove all ${n.total} exported snapshots from this phone?`;
+    if (!window.confirm(q)) return;
+    await Session.clear().catch(() => {});
+    await refreshSession();
+    toast('Session cleared');
+  }
+  document.querySelectorAll('.js-export').forEach((b) => b.addEventListener('click', exportSession));
+  document.querySelectorAll('.js-clear').forEach((b) => b.addEventListener('click', clearSession));
+  refreshSession();
 
   // ---------- Panel ----------
   $('panel-toggle').addEventListener('click', () => {
@@ -405,10 +528,10 @@
   // ---------- Helpers ----------
   let toastTimer = null;
   function toast(t) {
-    const el = $('toast');
-    el.textContent = t;
+    const els = document.querySelectorAll('.b-toast');
+    els.forEach((el) => { el.textContent = t; });
     clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => { el.textContent = ''; }, 6000);
+    toastTimer = setTimeout(() => els.forEach((el) => { el.textContent = ''; }), t.length > 80 ? 12000 : 6000);
   }
   async function copy(text, done) {
     try { await navigator.clipboard.writeText(text); toast(done); }

@@ -3,10 +3,10 @@
   "subtitle": "",
   "location": {
     "name": "Berlin",
-    "lat": null,
-    "lng": null
+    "lat": 52.501619,
+    "lng": 13.343949
   },
   "order": 11,
   "fps": 4,
-  "scale": 1.25
+  "scale": 0.73
 }

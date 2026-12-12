@@ -4,6 +4,9 @@
 // Each carries a data record in a JPEG comment: "KVETCH:{figure, type, time, gps{lat,lng,acc},
 // heading, scale, offset, drawingBox, frame, screen}".
 //
+//   unpackInbox(root)         inbox/*.zip (builders "Export ZIP") → the JPGs into inbox/; a JPG
+//                             that lost its data record gets it back from the zip's session.json;
+//                             the zip is then moved to inbox/.unpacked/
 //   sortInbox(root, ids)      inbox/*.jpg → ref:  figures/<id>/photos/
 //                                           test, nothere: figures/<id>/tests/
 //   readRecord(file)          the data record of a JPG (or null)
@@ -12,6 +15,7 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
+import zlib from 'node:zlib';
 
 export const TYPES = ['ref', 'test', 'nothere'];
 const IMG = ['.jpg', '.jpeg', '.png'];
@@ -40,6 +44,84 @@ export function readRecord(file) {
   } catch { /* not readable → no record */ }
   finally { if (fd !== undefined) fs.closeSync(fd); }
   return null;
+}
+
+// ---------- ZIP (from the builders page's Export ZIP; also plain zips from a Mac) ----------
+function readZip(buf) {
+  let e = buf.length - 22;
+  while (e >= 0 && buf.readUInt32LE(e) !== 0x06054b50) e--;
+  if (e < 0) throw new Error('not a zip');
+  const count = buf.readUInt16LE(e + 10);
+  let p = buf.readUInt32LE(e + 16);
+  const out = [];
+  for (let k = 0; k < count; k++) {
+    if (buf.readUInt32LE(p) !== 0x02014b50) throw new Error('broken zip');
+    const method = buf.readUInt16LE(p + 10), csize = buf.readUInt32LE(p + 20);
+    const nlen = buf.readUInt16LE(p + 28), xlen = buf.readUInt16LE(p + 30), clen = buf.readUInt16LE(p + 32);
+    const local = buf.readUInt32LE(p + 42);
+    const name = buf.subarray(p + 46, p + 46 + nlen).toString('utf8');
+    p += 46 + nlen + xlen + clen;
+    if (name.endsWith('/')) continue;
+    const start = local + 30 + buf.readUInt16LE(local + 26) + buf.readUInt16LE(local + 28);
+    const raw = buf.subarray(start, start + csize);
+    if (method !== 0 && method !== 8) throw new Error(`${name}: unsupported compression`);
+    out.push({ name, bytes: method === 0 ? Buffer.from(raw) : zlib.inflateRawSync(raw) });
+  }
+  return out;
+}
+
+function withComment(bytes, text) {
+  const data = Buffer.from(text, 'utf8');
+  const head = Buffer.from([0xff, 0xfe, (data.length + 2) >> 8, (data.length + 2) & 0xff]);
+  return Buffer.concat([bytes.subarray(0, 2), head, data, bytes.subarray(2)]);
+}
+function recordOf(bytes) {
+  const tmp = path.join(fs.mkdtempSync(path.join(process.env.TMPDIR || '/tmp', 'kv-')), 'x.jpg');
+  fs.writeFileSync(tmp, bytes);
+  try { return readRecord(tmp); } finally { fs.rmSync(path.dirname(tmp), { recursive: true, force: true }); }
+}
+
+// → { unpacked: [{ zip, files, restored }], failed: [{ zip, why }] }
+export function unpackInbox(root) {
+  const inbox = path.join(root, 'inbox');
+  const unpacked = [], failed = [];
+  if (!fs.existsSync(inbox)) return { unpacked, failed };
+  for (const z of fs.readdirSync(inbox).sort()) {
+    if (z.startsWith('.') || path.extname(z).toLowerCase() !== '.zip') continue;
+    const abs = path.join(inbox, z);
+    try {
+      const entries = readZip(fs.readFileSync(abs));
+      const sess = entries.find((e) => path.basename(e.name) === 'session.json');
+      const recs = new Map();
+      if (sess) for (const r of (JSON.parse(sess.bytes.toString('utf8')).snapshots || [])) {
+        const { file, ...rec } = r; if (file) recs.set(path.basename(file), rec);
+      }
+      let files = 0, restored = 0;
+      for (const e of entries) {
+        const base = path.basename(e.name);
+        if (base.startsWith('.') || e.name.includes('__MACOSX') || !IMG.includes(path.extname(base).toLowerCase())) continue;
+        let bytes = e.bytes;
+        if (/\.jpe?g$/i.test(base) && recs.has(base) && !recordOf(bytes)) {
+          bytes = withComment(bytes, 'KVETCH:' + JSON.stringify(recs.get(base)));
+          restored++;
+        }
+        let dest = path.join(inbox, base);
+        if (fs.existsSync(dest) && fs.readFileSync(dest).equals(bytes)) { files++; continue; }   // same file already there
+        for (let k = 2; fs.existsSync(dest); k++) dest = path.join(inbox, `${path.parse(base).name}-${k}${path.extname(base)}`);
+        fs.writeFileSync(dest, bytes);
+        files++;
+      }
+      const done = path.join(inbox, '.unpacked');
+      fs.mkdirSync(done, { recursive: true });
+      let to = path.join(done, z);
+      for (let k = 2; fs.existsSync(to); k++) to = path.join(done, `${path.parse(z).name}-${k}.zip`);
+      fs.renameSync(abs, to);
+      unpacked.push({ zip: z, files, restored });
+    } catch (err) {
+      failed.push({ zip: z, why: err.message });
+    }
+  }
+  return { unpacked, failed };
 }
 
 function parseName(file) {

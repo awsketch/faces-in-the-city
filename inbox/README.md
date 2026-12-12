@@ -1,6 +1,7 @@
 # inbox/
 
-Put snapshots from the builders page here (all figures mixed, any number).
+Put the session ZIP from the builders page (**Export ZIP**) here, or single snapshots (all figures mixed, any number).
+ZIPs are unpacked first and then moved to `inbox/.unpacked/`.
 The next build (`node tools/build.mjs`, run by push) moves each one to its figure:
 
 - `<figure>--ref--<date>.jpg`     → `figures/<figure>/photos/` (match photo)

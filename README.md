@@ -160,7 +160,13 @@ Internal, unlisted (`noindex`), not linked from the app: **https://berlin-kvetch
 
     File name `<figure>--<type>--<date>.jpg`. The JPG carries a data record: GPS + accuracy,
     compass direction, drawing size and the drawing's position in the frame.
-  - Move all snapshots (all figures mixed) into **`inbox/`** in the project. The next build files them:
+  - Snapshots are **kept on the phone** (in the browser) until you tap **Export ZIP** (camera panel or
+    gallery). That saves all of them as one `kvetch-session-<date>.zip` — choose **Save to Files**. Don't
+    route snapshots through the Photos app: it renames them and strips the data record. After the ZIP is
+    safely in `inbox/`, tap **Clear**. Export the same day: Safari may delete stored site data after a
+    week without visits.
+  - Put the ZIP (or single snapshots) into **`inbox/`** in the project. The build unpacks ZIPs first
+    (restoring any lost data record from the ZIP's `session.json`; the ZIP goes to `inbox/.unpacked/`), then files them:
     Reference → `figures/<figure>/photos/`, Test / Not here → `figures/<figure>/tests/`.
     It also fills `location` and `scale` in `meta.json` from the snapshots **if they are missing**
     (GPS readings worse than ±15 m are ignored; existing values are never overwritten, only

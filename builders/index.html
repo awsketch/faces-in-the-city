@@ -24,6 +24,12 @@
     </header>
     <div class="coll-scroll">
       <p class="b-intro">Internal page for lining up drawings with their spots. Tap a figure to open the camera with its drawing as overlay. Nothing here unlocks anything in the app.</p>
+      <div class="b-gsession">
+        <span class="label-caps sess-count">Session: 0</span>
+        <button class="btn btn--small js-export">Export ZIP</button>
+        <button class="btn btn--small js-clear">Clear</button>
+        <p class="label-caps b-toast" aria-live="polite"></p>
+      </div>
       <ul id="g-grid" class="coll-grid"></ul>
       <p class="coll-foot">
         <a class="text-link" href="../find.html?debug=1">Test finding (find.html, debug)</a> ·
@@ -95,6 +101,12 @@
           <button id="btn-snap" class="btn btn--light btn--small">
             <span class="material-symbols-outlined" aria-hidden="true">photo_camera</span>&nbsp;Snapshot
           </button>
+        </div>
+
+        <div class="b-row b-row--btns b-session">
+          <span class="label-caps b-types__label sess-count">Session: 0</span>
+          <button class="btn btn--light btn--small js-export">Export ZIP</button>
+          <button class="btn btn--light btn--small js-clear">Clear</button>
         </div>
 
         <p id="toast" class="label-caps b-toast" aria-live="polite"></p>
