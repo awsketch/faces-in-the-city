@@ -154,9 +154,9 @@ Internal, unlisted (`noindex`), not linked from the app: **https://berlin-kvetch
   - Put the ZIP (or single snapshots) into **`inbox/`** in the project. The build unpacks ZIPs first
     (restoring any lost data record from the ZIP's `session.json`; the ZIP goes to `inbox/.unpacked/`), then files them:
     Reference → `figures/<figure>/photos/`, Test / Not here → `figures/<figure>/tests/`.
-    It also fills `location` and `scale` in `meta.json` from the snapshots **if they are missing**
-    (GPS readings worse than ±15 m are ignored; existing values are never overwritten, only
-    differences reported) and prints the **field test**: per figure "would unlock x/y tests, z wrong
+    It also fills `location` in `meta.json` from the snapshots **if it is missing**
+    (GPS readings worse than ±15 m are ignored; an existing location is never overwritten, only
+    differences reported) and **always** sets `scale` to the size used in the snapshots and prints the **field test**: per figure "would unlock x/y tests, z wrong
     unlocks", with inliers per snapshot (also in `figures/field-test.json`).
 - Nothing is saved to the app's collection. Then run `node tools/build.mjs` / `./push.sh` as usual.
 

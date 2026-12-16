@@ -1,7 +1,11 @@
 {
   "title": "Claudia Doesn't Get It",
   "subtitle": "",
-  "location": { "name": "Berlin", "lat": null, "lng": null },
+  "location": {
+    "name": "Berlin",
+    "lat": 52.497366,
+    "lng": 13.341969
+  },
   "order": 6,
-  "scale": 1.25
+  "scale": 0.69
 }

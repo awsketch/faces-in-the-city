@@ -131,6 +131,9 @@
   window.addEventListener('hashchange', render);
   document.querySelectorAll('[data-go="collection"]').forEach((b) =>
     b.addEventListener('click', () => navigate(null, 'collection')));
+  // ✕ on the player: back to the start page (the home-screen app has no browser back)
+  document.querySelectorAll('[data-go="home"]').forEach((b) =>
+    b.addEventListener('click', () => navigate('', '')));
 
   // ---------- Camera ----------
   const video = $('camera-feed');
@@ -465,14 +468,11 @@
       grid.appendChild(li);
     });
 
-    // ✕: back to the player or the old QR camera if we came from there, otherwise home
+    // ✕: always back to the start page (camera / collection) — going back to the player
+    // from here made a loop with no way home in the home-screen app
     const back = $('coll-back');
     back.classList.remove('hidden');
-    back.onclick = () => {
-      if (previous === 'player' && isUnlocked(figureId())) navigate(null, 'listen');
-      else if (previous === 'camera' && figure()) navigate(null, '');
-      else navigate('', '');
-    };
+    back.onclick = () => navigate('', '');
   }
 
   function escapeHtml(s) {

@@ -98,7 +98,8 @@ async function loadTool(file, what) {
 }
 const autoAreasModule = () => loadTool('auto-areas.mjs', 'automatic match areas');
 
-// location / scale from builders-page snapshots (Reference + Test), only where meta.json has none
+// location from builders-page snapshots (Reference + Test) only where meta.json has none;
+// scale from the snapshots always (overwrites meta.json)
 function fillMetaFromSnapshots(id, dir, meta) {
   const files = [];
   for (const sub of ['photos', 'tests']) {
@@ -121,8 +122,9 @@ function fillMetaFromSnapshots(id, dir, meta) {
     }
   }
   if (sug.scale) {
+    // the snapshot size always wins (decision Dec 2026): it is what was lined up on site
     if (typeof meta.scale !== 'number') { next.scale = sug.scale; notes.push(`scale set from snapshots (${sug.scale})`); }
-    else if (Math.abs(sug.scale - meta.scale) / meta.scale > 0.15) warn(id, `snapshots use size ${sug.scale}, meta.json has scale ${meta.scale} — change it there if the snapshots are right`);
+    else if (Math.abs(sug.scale - meta.scale) > 0.005) { next.scale = sug.scale; notes.push(`scale ${meta.scale} → ${sug.scale} (from snapshots)`); }
   }
   if (notes.length) {
     fs.writeFileSync(path.join(dir, 'meta.json'), JSON.stringify(next, null, 2) + '\n');
