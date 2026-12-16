@@ -13,6 +13,10 @@
   <style>
     /* find.html only: overlay starts invisible and fades in with the match score */
     #view-find .cam-overlay { opacity: 0; transition: opacity .35s ease; }
+    /* flash button next to close; filled while the flash is on */
+    .cam-bar__actions { display: flex; gap: 8px; flex: none; }
+    #torch-btn { background: transparent; cursor: pointer; }
+    #torch-btn.is-on { background: var(--paper); color: var(--ink); }
     .find-bar-meter { height: 2px; background: rgba(255,255,255,.25); margin-top: 12px; }
     .find-bar-meter > i { display: block; height: 100%; width: 0; background: var(--paper); transition: width .3s ease; }
 
@@ -79,9 +83,14 @@
         <span class="brand-small">berlin <b>Kvetch</b></span>
         <span id="find-title" class="cam-bar__name">Looking around…</span>
       </div>
-      <a class="icon-btn icon-btn--light" href="./" aria-label="Close camera">
-        <span class="material-symbols-outlined" aria-hidden="true">close</span>
-      </a>
+      <div class="cam-bar__actions">
+        <button id="torch-btn" type="button" class="icon-btn icon-btn--light hidden" aria-label="Flash on" aria-pressed="false">
+          <span class="material-symbols-outlined" aria-hidden="true">flashlight_on</span>
+        </button>
+        <a class="icon-btn icon-btn--light" href="./" aria-label="Close camera">
+          <span class="material-symbols-outlined" aria-hidden="true">close</span>
+        </a>
+      </div>
     </header>
 
     <div id="find-start" class="cam-start">
@@ -108,6 +117,7 @@
     </footer>
   </section>
 
+  <script src="js/torch.js"></script>
   <script src="js/matcher.js"></script>
   <script src="js/find.js"></script>
 </body>

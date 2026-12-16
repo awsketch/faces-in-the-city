@@ -9,6 +9,13 @@
 //                                        ratio-tested matches → RANSAC homography → inlier count
 //                                        returns [{ id, inliers, good, spread }] (best photo per figure)
 //   Matcher.preview(img, polygon)        feature points inside a polygon (for tools/area.html)
+//   Matcher.brightness()                 mean brightness (0–255) of the last camera frame, before boosting
+//
+// Night: when a camera frame is dark (mean brightness < DARK_LUMA), its contrast is
+// boosted before ORB looks for points (CLAHE: local histogram equalisation, plus a
+// light blur against the sensor noise). ORB's corner test needs a minimum brightness
+// difference, so a dim, flat frame otherwise yields few points. Daylight frames and
+// the reference photos are left as they were.
 //
 // Few, strong points: at most REF_FEATURES per photo (inside the area) and
 // FRAME_FEATURES per camera frame. ORB looks for them on 10 image scales, so a
@@ -34,6 +41,8 @@ window.Matcher = (function () {
   const RATIO = 0.75;       // Lowe ratio test
   const RANSAC_PX = 5;
   const MIN_GOOD = 8;       // fewer good matches → no geometry check
+  const DARK_LUMA = 70;     // camera frames darker than this (mean, 0–255) get the contrast boost
+  const CLAHE_CLIP = 2.5;   // CLAHE strength (higher = more contrast, more noise)
 
   // The OpenCV module object is a "thenable": handing it to resolve(), returning
   // it from an async function or awaiting it makes the promise chase its own .then forever. So the promise
@@ -155,6 +164,34 @@ window.Matcher = (function () {
     return { points, count: points.length };
   }
 
+  // Night boost: stretches the contrast locally (8×8 tiles) so street-light scenes
+  // keep enough corners. Falls back to plain histogram equalisation.
+  let lastLuma = null;
+  function boostIfDark(cv, gray) {
+    const luma = cv.mean(gray)[0];
+    lastLuma = luma;
+    if (luma >= DARK_LUMA) return gray;
+    const out = new cv.Mat();
+    try {
+      const blurred = new cv.Mat();
+      cv.GaussianBlur(gray, blurred, new cv.Size(3, 3), 0);
+      if (typeof cv.CLAHE === 'function') {
+        const clahe = new cv.CLAHE(CLAHE_CLIP, new cv.Size(8, 8));
+        clahe.apply(blurred, out);
+        clahe.delete();
+      } else {
+        cv.equalizeHist(blurred, out);
+      }
+      blurred.delete();
+    } catch (err) {
+      console.warn('[matcher] night boost failed', err);
+      out.delete();
+      return gray;
+    }
+    gray.delete();
+    return out;
+  }
+
   let matcher = null;
   function matchOne(cv, frame, ref) {
     const pairs = new cv.DMatchVectorVector();
@@ -208,7 +245,7 @@ window.Matcher = (function () {
     await load(); const cv = CV;   // never return/await CV itself (thenable)
     if (!video || video.readyState < 2 || !video.videoWidth) return [];
     if (!matcher) matcher = new cv.BFMatcher(cv.NORM_HAMMING, false);
-    const gray = toGray(cv, video, video.videoWidth, video.videoHeight, FRAME_MAX, 'frame');
+    const gray = boostIfDark(cv, toGray(cv, video, video.videoWidth, video.videoHeight, FRAME_MAX, 'frame'));
     const frame = detect(cv, gray, FRAME_FEATURES);
     gray.delete();
     const out = [];
@@ -229,5 +266,5 @@ window.Matcher = (function () {
     return out;
   }
 
-  return { load, prepare, match, preview, validPolygon };
+  return { load, prepare, match, preview, validPolygon, brightness: () => lastLuma, DARK_LUMA };
 })();

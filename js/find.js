@@ -13,6 +13,12 @@
 //   4. UNLOCK inliers, spread over at least MIN_SPREAD of the match area, on two
 //      checks in a row → unlocked (same store as the app), then the player: ./?f=<id>#listen
 //
+//   6. Night (dark frame or flash on): matcher.js boosts the contrast of dark frames;
+//      the flash switches on by itself once the picture stays dark (Torch, js/torch.js,
+//      button top right; a tap on it hands control to the user); and the unlock bar
+//      drops to NIGHT_UNLOCK inliers / NIGHT_SPREAD — but only for a figure whose
+//      coordinates GPS has confirmed within RADIUS. No confirmed position → day rules.
+//
 //   5. Capture ceremony (capture()): the frame freezes, the figure lights up as glowing
 //      white lines, white blooms out of it over the whole screen, then the player opens.
 //
@@ -21,7 +27,7 @@
 //     camera, over a photo of its spot), then the capture ceremony and its player.
 //     Unlocks go to sessionStorage (this browser session), never to the real collection.
 //   No GPS filter: every figure is a candidate, so real matching also works anywhere.
-//   Test options:  ?demo&unlock=15&show=5&spread=0.25&radius=75
+//   Test options:  ?demo&unlock=15&show=5&spread=0.25&radius=75&nightunlock=11&nightspread=0.2
 //   ?demo&celebrate=<figure-id>   the capture moment straight away, no camera
 
 (async function () {
@@ -36,6 +42,9 @@
   const SHOW = num('show', 5);        // inliers at which the drawing starts to appear
   const MIN_SPREAD = num('spread', 0.25); // agreeing points must cover ≥ this share of the match area's width and height
   const RADIUS = num('radius', 75);   // metres
+  const NIGHT_UNLOCK = num('nightunlock', 11);    // night + GPS-confirmed: inliers needed (wrong spot: 0)
+  const NIGHT_SPREAD = num('nightspread', 0.2);   // night + GPS-confirmed: spread needed
+  const DARK_TICKS_FOR_TORCH = 3;     // dark checks in a row before the flash switches on by itself
   const NO_GPS = DEMO;                // demo: shown anywhere, so no location filter
   const HITS_NEEDED = 2;              // consecutive checks at UNLOCK
   const TICK_PAUSE_MS = 150;          // pause between checks
@@ -77,6 +86,13 @@
     const a = Math.sin(dLat / 2) ** 2 + Math.cos(gps.lat * rad) * Math.cos(L.lat * rad) * Math.sin(dLng / 2) ** 2;
     return 2 * R * Math.asin(Math.sqrt(a));
   }
+  // GPS has a position AND the figure has coordinates AND it is within RADIUS.
+  // (isCandidate also lets through figures without coordinates — those never get night rules.)
+  function gpsConfirmed(f) {
+    if (gps.status !== 'ok') return false;
+    const d = distance(f);
+    return d != null && d - Math.min(gps.acc || 0, 100) <= RADIUS;
+  }
   function isCandidate(f) {
     if (gps.status !== 'ok') return true;                 // no position → don't filter
     const d = distance(f);
@@ -91,7 +107,9 @@
     setStatus('Starting camera…');
     startGps();
     try {
-      stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 } }, audio: false });
+      stream = window.Torch
+        ? await window.Torch.findTorchStream({ width: { ideal: 1280 } })
+        : await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 } }, audio: false });
     } catch (err) {
       if (DEMO) { demoNoCamera(); return; }
       $('find-start-msg').textContent = err && err.name === 'NotAllowedError'
@@ -103,15 +121,42 @@
     }
     video.srcObject = stream;
     await video.play().catch(() => {});
+    if (window.Torch) window.Torch.attach(stream, $('torch-btn'));
+    darkTicks = 0;
     running = true;
     loop(++session);
   }
   function stop() {
     running = false; session++;
+    if (window.Torch) window.Torch.detach();
     if (stream) stream.getTracks().forEach((t) => t.stop());
     stream = null; video.srcObject = null;
   }
   $('find-start-btn').addEventListener('click', start);
+  $('torch-btn').addEventListener('click', () => { torchByUser = true; });
+
+  // ---------- Night ----------
+  let darkTicks = 0, torchByUser = false, lumaEma = null;
+  function updateNight() {
+    const luma = window.Matcher.brightness ? window.Matcher.brightness() : null;
+    if (luma == null) return;
+    lumaEma = lumaEma == null ? luma : 0.7 * lumaEma + 0.3 * luma;
+    const dark = luma < (window.Matcher.DARK_LUMA || 70);
+    darkTicks = dark ? darkTicks + 1 : 0;
+    // flash on by itself once it stays dark — unless the user has used the button
+    if (darkTicks >= DARK_TICKS_FOR_TORCH && !torchByUser && window.Torch && window.Torch.supported() && !window.Torch.isOn()) {
+      window.Torch.set(true);
+    }
+  }
+  function isNight() {
+    return (window.Torch && window.Torch.isOn()) || (lumaEma != null && lumaEma < (window.Matcher.DARK_LUMA || 70));
+  }
+  // unlock bar for a figure: lower at night, but only where GPS confirmed the spot
+  function bar(f) {
+    return f && isNight() && gpsConfirmed(f)
+      ? { unlock: NIGHT_UNLOCK, spread: NIGHT_SPREAD }
+      : { unlock: UNLOCK, spread: MIN_SPREAD };
+  }
   window.addEventListener('pagehide', stop);
   let wasRunning = false;
   document.addEventListener('visibilitychange', () => {
@@ -149,19 +194,22 @@
     $('find-hint').textContent = 'Point the camera at the spot.';
     const preps = await Promise.all(cands.map((f) => (prepared[f.id] ||= window.Matcher.prepare(f))));
     const results = await window.Matcher.match(video, preps);
+    updateNight();
 
     let leader = null;
     for (const r of results) {
       last[r.id] = r;
-      let raw = Math.max(0, Math.min(1, (r.inliers - SHOW) / Math.max(1, UNLOCK - SHOW)));
-      if (r.spread < MIN_SPREAD) raw = Math.min(raw, 0.6);   // matches bunched on one small detail: never a full match
+      const b = bar(figureById(r.id));
+      let raw = Math.max(0, Math.min(1, (r.inliers - SHOW) / Math.max(1, b.unlock - SHOW)));
+      if (r.spread < b.spread) raw = Math.min(raw, 0.6);   // matches bunched on one small detail: never a full match
       ema[r.id] = 0.55 * (ema[r.id] || 0) + 0.45 * raw;
       if (!leader || ema[r.id] > ema[leader.id]) leader = r;
     }
     for (const id of Object.keys(ema)) if (!cands.some((f) => f.id === id)) ema[id] = 0;
 
     const best = results.reduce((a, b) => (b.inliers > (a ? a.inliers : -1) ? b : a), null);
-    if (best && best.inliers >= UNLOCK && best.spread >= MIN_SPREAD) hits = { id: best.id, n: hits.id === best.id ? hits.n + 1 : 1 };
+    const bb = best && bar(figureById(best.id));
+    if (best && best.inliers >= bb.unlock && best.spread >= bb.spread) hits = { id: best.id, n: hits.id === best.id ? hits.n + 1 : 1 };
     else hits = { id: null, n: 0 };
 
     const score = leader ? ema[leader.id] : 0;
