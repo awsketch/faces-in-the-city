@@ -391,7 +391,22 @@
     }
     const n = await refreshSession();
     toast(`${label} saved (${gpsTxt}) · ${n.total} in session — Export ZIP at the end`);
+    snapFlash();
   });
+
+  // Folded panel: the small Snapshot button does the same as the big one; it shows the
+  // current type (set it with the panel open) and flashes white when a snapshot is saved.
+  const mini = $('btn-snap-mini');
+  mini.addEventListener('click', () => $('btn-snap').click());
+  let miniTimer = null;
+  function snapFlash() {
+    mini.classList.add('is-done');
+    clearTimeout(miniTimer);
+    miniTimer = setTimeout(() => mini.classList.remove('is-done'), 700);
+  }
+  function syncMiniType() { $('snap-mini-type').textContent = { ref: 'Ref', test: 'Test', nothere: 'Not here' }[snapType] || ''; }
+  document.querySelectorAll('.b-type').forEach((b) => b.addEventListener('click', () => setTimeout(syncMiniType, 0)));
+  syncMiniType();
 
   // ---------- Session: snapshots stay on the phone until exported as one ZIP ----------
   const Session = (() => {

@@ -364,3 +364,50 @@ button:disabled { cursor: default; opacity: .35; }
 .coll-tile--missing .coll-tile__img { display: flex; align-items: center; justify-content: center; }
 .coll-tile--missing .coll-tile__name { color: var(--ink-mute); font-weight: 600; font-size: 14px; }
 @media (prefers-reduced-motion: reduce) { .home-half { transition-duration: .01s; } }
+
+/* ============ SHEET (extras.js: Feel stuck?, About, Can't unlock?, Kiez) ============ */
+.sheet { position: fixed; inset: 0; z-index: 50; }
+.sheet__scrim { position: absolute; inset: 0; background: rgba(0,0,0,.55); opacity: 0; transition: opacity .25s ease; }
+.sheet__panel {
+  position: absolute; left: 0; right: 0; bottom: 0; max-height: 82svh;
+  display: flex; flex-direction: column;
+  background: var(--paper); color: var(--ink); border-top: 2px solid var(--ink);
+  transform: translateY(100%); transition: transform .25s cubic-bezier(.2,.7,.2,1);
+}
+.sheet.is-open .sheet__scrim { opacity: 1; }
+.sheet.is-open .sheet__panel { transform: none; }
+.sheet__head { display: flex; align-items: center; justify-content: space-between; gap: 16px;
+  padding: 16px var(--margin); border-bottom: 1px solid var(--ink); flex: none; }
+.sheet__title { margin: 0; font: 700 28px/1.05 var(--font-display); letter-spacing: -.02em; }
+.sheet__body { overflow-y: auto; padding: 8px var(--margin) calc(24px + var(--safe-bottom)); }
+.sheet__body p { margin: 12px 0; }
+.sheet__lede { color: var(--ink-mute); font-size: 14px; }
+.sheet__note { color: var(--ink-mute); font-size: 14px; border-top: 1px solid var(--line-soft); padding-top: 12px; }
+.sheet__about { font-size: 17px; line-height: 1.6; white-space: pre-line; }
+.sheet__actions { display: flex; flex-direction: column; gap: 12px; margin-top: 16px; }
+.sheet input[type="text"] { width: 100%; min-height: 48px; padding: 0 12px; border: 2px solid var(--ink); border-radius: 0; font: 16px var(--font-body); }
+.hint-row { padding: 16px 0; border-bottom: 1px solid var(--line-soft); }
+.hint-row__head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; margin-bottom: 10px; }
+.hint-row__name { font: 700 20px/1.15 var(--font-display); letter-spacing: -.01em; }
+.hint-row__text { margin: 0 !important; font-size: 16px; }
+
+/* "Feel stuck?" link under the camera button on the start page, and on the camera */
+.stuck-link { display: inline-block; margin-top: 16px; padding: 8px 0; border-bottom: 1px solid currentColor;
+  font: 600 12px/1.3 var(--font-body); letter-spacing: .1em; text-transform: uppercase; }
+.cam-foot__links { display: flex; gap: 20px; margin-top: 12px; }
+.cam-foot__links button { padding: 6px 0; border-bottom: 1px solid var(--paper); color: var(--paper);
+  font: 600 11px/1.3 var(--font-body); letter-spacing: .1em; text-transform: uppercase; }
+
+/* Player: "About this spot" */
+.player-meta__about { margin-top: 10px; }
+.player-meta__about button { padding: 6px 0; border-bottom: 1px solid var(--ink);
+  font: 600 12px/1.3 var(--font-body); letter-spacing: .1em; text-transform: uppercase; display: inline-flex; gap: 6px; align-items: center; }
+.player-meta__about .material-symbols-outlined { font-size: 18px; }
+
+/* Collection: kiez progress / badges */
+.kiez-list { list-style: none; margin: 0; padding: 0; border-bottom: 1px solid var(--ink); }
+.kiez-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px var(--margin); border-top: 1px solid var(--line-soft); }
+.kiez-row:first-child { border-top: 0; }
+.kiez-row__name { font: 700 18px/1.15 var(--font-display); }
+.kiez-row.is-complete { background: var(--ink); color: var(--paper); }
+.kiez-row.is-complete .btn { border-color: var(--paper); background: transparent; color: var(--paper); }

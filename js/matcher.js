@@ -14,8 +14,9 @@
 // Night: when a camera frame is dark (mean brightness < DARK_LUMA), its contrast is
 // boosted before ORB looks for points (CLAHE: local histogram equalisation, plus a
 // light blur against the sensor noise). ORB's corner test needs a minimum brightness
-// difference, so a dim, flat frame otherwise yields few points. Daylight frames and
-// the reference photos are left as they were.
+// difference, so a dim, flat frame otherwise yields few points. Dark reference photos
+// (night snapshots) get the same boost, so night frame and night photo look alike;
+// daylight frames and daylight photos are left as they were.
 //
 // Few, strong points: at most REF_FEATURES per photo (inside the area) and
 // FRAME_FEATURES per camera frame. ORB looks for them on 10 image scales, so a
@@ -140,7 +141,7 @@ window.Matcher = (function () {
       const poly = figure.areas && validPolygon(figure.areas[i]) ? figure.areas[i] : null;
       try {
         const img = await loadImage(url);
-        const gray = toGray(cv, img, img.naturalWidth, img.naturalHeight, REF_MAX, 'ref');
+        const gray = boostIfDark(cv, toGray(cv, img, img.naturalWidth, img.naturalHeight, REF_MAX, 'ref'), false);
         const mask = poly ? makeMask(cv, gray.cols, gray.rows, poly) : null;
         const { pts, des } = detect(cv, gray, REF_FEATURES, mask);
         const box = polygonBox(poly, gray.cols, gray.rows);
@@ -167,9 +168,9 @@ window.Matcher = (function () {
   // Night boost: stretches the contrast locally (8×8 tiles) so street-light scenes
   // keep enough corners. Falls back to plain histogram equalisation.
   let lastLuma = null;
-  function boostIfDark(cv, gray) {
+  function boostIfDark(cv, gray, isFrame = true) {
     const luma = cv.mean(gray)[0];
-    lastLuma = luma;
+    if (isFrame) lastLuma = luma;   // brightness() reports camera frames only
     if (luma >= DARK_LUMA) return gray;
     const out = new cv.Mat();
     try {

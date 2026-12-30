@@ -17,6 +17,8 @@
     .cam-bar__actions { display: flex; gap: 8px; flex: none; }
     #torch-btn { background: transparent; cursor: pointer; }
     #torch-btn.is-on { background: var(--paper); color: var(--ink); }
+    .find-debug { position: absolute; left: 8px; right: 8px; top: calc(96px + var(--safe-top)); z-index: 6; margin: 0; padding: 8px;
+      background: rgba(0,0,0,.7); color: #fff; font: 11px/1.35 ui-monospace, Menlo, monospace; white-space: pre-wrap; pointer-events: none; }
     .find-bar-meter { height: 2px; background: rgba(255,255,255,.25); margin-top: 12px; }
     .find-bar-meter > i { display: block; height: 100%; width: 0; background: var(--paper); transition: width .3s ease; }
 
@@ -108,15 +110,23 @@
       </div>
     </div>
 
+    <!-- find.html?debug=1: night / torch / GPS readout -->
+    <pre id="find-debug" class="find-debug hidden"></pre>
+
     <footer class="cam-foot">
       <p id="find-hint" class="cam-foot__hint">Point the camera at the spot.</p>
       <div class="cam-foot__row">
         <span class="label-caps"><span id="find-status">Waiting</span> · <span id="find-score">0%</span></span>
       </div>
       <div class="find-bar-meter"><i id="find-meter"></i></div>
+      <div class="cam-foot__links">
+        <button id="find-stuck" type="button">Feel stuck?</button>
+        <button id="find-cant" type="button" class="hidden">Can't unlock?</button>
+      </div>
     </footer>
   </section>
 
+  <script src="js/extras.js"></script>
   <script src="js/torch.js"></script>
   <script src="js/matcher.js"></script>
   <script src="js/find.js"></script>

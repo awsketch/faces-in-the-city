@@ -72,3 +72,11 @@
 .b-gsession .btn { min-height: 34px; padding: 0 12px; font-size: 11px; }
 .sess-count.has-new { color: inherit; font-weight: 700; }
 .b-gsession .b-toast { width: 100%; margin: 0; color: inherit; }
+
+/* folded panel: GPS line + a small Snapshot button, so the drawing stays visible */
+.b-panel__head { display: flex; align-items: center; gap: 10px; }
+.b-panel__head .b-panel__toggle { flex: 1; min-width: 0; }
+.b-snap-mini { display: none; flex: none; min-height: 36px; padding: 0 12px; gap: 4px; font-size: 11px; }
+.b-snap-mini .material-symbols-outlined { font-size: 18px; }
+.b-panel.is-collapsed .b-snap-mini { display: inline-flex; }
+.b-snap-mini.is-done { background: var(--paper); color: var(--ink); }

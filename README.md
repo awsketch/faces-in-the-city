@@ -45,6 +45,19 @@ the drawing. `01.png` must be identical to the drawing. Speed is 3 frames per
 second; set e.g. `"fps": 4` in `meta.json` to change it per figure. Without
 frames (or with just one) the drawing simply stays still.
 
+**Optional texts in `meta.json`** (all shown only if set):
+
+| Field | Where it shows |
+|---|---|
+| `"hint": "…"` | **Feel stuck?** (start page and camera): hidden behind "Show hint" per figure |
+| `"about": "…"` | **About this spot** on the player, i.e. only after unlocking (`\n` = new paragraph) |
+| `"question": {"q": "What number is on the door?", "a": ["12", "twelve"]}` | **Can't unlock?** on the camera (after 45 s at a GPS-confirmed spot): a right answer unlocks. Answers are stored only as hashes; case, accents and punctuation don't matter |
+| `"kiez": "Schöneberg"` | groups figures; the collection shows progress per kiez, a complete kiez gets a poster to share |
+| `"bonus": true` (+ `"kiez"`) | the kiez's reward figure (e.g. all figures arguing): unlocked when every other figure of that kiez is found. Needs drawing + audio, no photos |
+
+**Can't unlock? → Unlock anyway:** offered when GPS puts the phone within 50 m (accuracy ≤ 35 m)
+for 60 s and the drawing showed at least partly (≥ 5 inliers) during that time.
+
 Then run `./push.sh` (or double-click `Push to website.command`). It runs
 `node tools/build.mjs`, which lists per figure what it found (drawing, audio,
 photos, animation frames), and publishes.
@@ -123,6 +136,8 @@ A plain `areas.json` also works. Without an area file the whole photo is used.
 
 Only figures with photos in `photos/` can be found. More photos (different light, a few
 steps left/right) make matching more reliable; one photo only works close to where it was taken.
+
+Night: dark camera frames **and dark reference photos** get the same contrast boost (CLAHE). `?debug=1` shows brightness, night mode, torch capabilities / errors and GPS.
 
 Tuning via URL: `?unlock=15` `?show=5` `?spread=0.25` `?radius=75` `?nogps=1` `?debug=1`.
 

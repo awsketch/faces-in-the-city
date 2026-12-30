@@ -29,6 +29,7 @@
           <span class="label-caps">Open camera</span>
         </a>
         <p class="home-hint">Stand at a spot from your cards and point the camera at it. The figure appears when it lines up.</p>
+        <button id="home-stuck" class="stuck-link" type="button">Feel stuck?</button>
       </div>
     </div>
     <div class="home-half home-half--coll">
@@ -92,6 +93,7 @@
 
     <div class="player-meta">
       <h1 id="player-title" class="player-meta__title"></h1>
+      <div id="player-about" class="player-meta__about hidden"><button type="button"><span class="material-symbols-outlined" aria-hidden="true">info</span>About this spot</button></div>
     </div>
 
     <div class="player">
@@ -118,6 +120,7 @@
     </header>
 
     <div class="coll-scroll">
+    <ul id="kiez-list" class="kiez-list hidden" aria-label="Kieze"></ul>
     <ul id="coll-grid" class="coll-grid"></ul>
 
     <!-- Shown instead of the grid on computers (no coarse pointer): figures can only be found on a phone -->
@@ -132,6 +135,7 @@
     </div>
   </section>
 
+  <script src="js/extras.js"></script>
   <script src="js/alignment.js"></script>
   <script>window.KVETCH_DEMO = true;</script>
   <script src="js/app.js"></script>

@@ -16,7 +16,11 @@
 //                     meta.json "autoArea": false switches the automatic part off.
 //   - the animation : numbered frames inside animation/ (01.png, 02.png, …),
 //                     played like a gif while the audio plays; 01 = the drawing
-//   - meta.json     : optional — title, subtitle, location {name, lat, lng}, order, fps, scale
+//   - meta.json     : optional — title, subtitle, location {name, lat, lng}, order, fps, scale,
+//                     hint ("Feel stuck?" text), about ("About this spot" text, shown after unlock),
+//                     question {q, a: [answers]} (spot question for "Can't unlock?"; answers are
+//                     stored only as hashes), kiez (name of the neighbourhood), bonus (true = the
+//                     kiez's reward figure, unlocked when all other figures of the kiez are found)
 //                     location and scale are filled in automatically from builders-page
 //                     snapshots when missing (never overwritten; differences are reported)
 //   - tests/        : builders-page snapshots of type Test / Not here — not used for matching;
@@ -37,6 +41,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { unpackInbox, sortInbox, readRecord, snapshotType, suggestMeta, metres } from './snapshots.mjs';
 
@@ -272,7 +277,25 @@ async function buildFigure(id) {
     animation,
     fps,
     scale,
+    ...(typeof meta.hint === 'string' && meta.hint.trim() ? { hint: meta.hint.trim() } : {}),
+    ...(typeof meta.about === 'string' && meta.about.trim() ? { about: meta.about.trim() } : {}),
+    ...(typeof meta.kiez === 'string' && meta.kiez.trim() ? { kiez: meta.kiez.trim() } : {}),
+    ...(meta.bonus === true ? { bonus: true } : {}),
+    ...questionOf(id, meta.question),
   };
+}
+
+// Spot question for "Can't unlock?": the answers go into index.json only as hashes
+// (same normalisation as checkAnswer() in js/extras.js: lower case, no accents, ß → ss,
+// letters and digits only), so they can't be read from the site.
+function normAnswer(s) {
+  return String(s || '').toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/ß/g, 'ss').replace(/[^a-z0-9]/g, '');
+}
+function questionOf(id, q) {
+  if (!q) return {};
+  const answers = (Array.isArray(q.a) ? q.a : [q.a]).map(normAnswer).filter(Boolean);
+  if (typeof q.q !== 'string' || !q.q.trim() || !answers.length) { warn(id, 'meta.json "question" needs {"q": "…", "a": ["answer", …]} — ignored'); return {}; }
+  return { question: { q: q.q.trim(), answers: [...new Set(answers)].map((a) => createHash('sha256').update('kvetch:' + a).digest('hex')) } };
 }
 
 const ids = fs.readdirSync(FIG_DIR).filter(visible).filter((f) => fs.statSync(path.join(FIG_DIR, f)).isDirectory());

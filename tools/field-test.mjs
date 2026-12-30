@@ -37,6 +37,13 @@ function detect(cv, gray, n, poly) {
   }
   return { pts, des, box };
 }
+// Same night boost as js/matcher.js (boostIfDark): dark images (mean < 70) get CLAHE.
+function boost(cv, g) {
+  if (cv.mean(g)[0] >= 70) return g;
+  const b = new cv.Mat(), o = new cv.Mat(), c = new cv.CLAHE(2.5, new cv.Size(8, 8));
+  cv.GaussianBlur(g, b, new cv.Size(3, 3), 0); c.apply(b, o); c.delete(); b.delete(); g.delete();
+  return o;
+}
 function sane(H) { const h = H.data64F, d = h[0] * h[4] - h[1] * h[3]; return d > 0.05 && d < 20 && Math.abs(h[6]) < 0.005 && Math.abs(h[7]) < 0.005; }
 
 function matchOne(cv, bf, frame, ref) {
@@ -78,7 +85,7 @@ export async function fieldTest(root, figures) {
   const refs = {};
   for (const f of figures.filter((x) => x.photos.length)) {
     refs[f.id] = f.photos.map((ph, i) => {
-      try { const g = grayOf(path.join(root, ph), REF_MAX); const r = detect(cv, g, REF_FEATURES, f.areas && f.areas[i]); g.delete(); return r; }
+      try { const g = boost(cv, grayOf(path.join(root, ph), REF_MAX)); const r = detect(cv, g, REF_FEATURES, f.areas && f.areas[i]); g.delete(); return r; }
       catch { return null; }
     }).filter(Boolean);
   }
@@ -92,7 +99,7 @@ export async function fieldTest(root, figures) {
       const file = path.join(dir, name);
       const type = snapshotType(file, readRecord(file));
       let frame;
-      try { const g = grayOf(file, FRAME_MAX); frame = detect(cv, g, FRAME_FEATURES, null); g.delete(); }
+      try { const g = boost(cv, grayOf(file, FRAME_MAX)); frame = detect(cv, g, FRAME_FEATURES, null); g.delete(); }
       catch (e) { out[f.id].push({ file: name, type, error: e.message }); continue; }
       if (type === 'nothere') {
         // must not unlock ANY figure (the app would also accept a neighbouring figure)

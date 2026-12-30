@@ -3,8 +3,10 @@
   "subtitle": "",
   "location": {
     "name": "Berlin",
-    "lat": null,
-    "lng": null
+    "lat": 52.495994,
+    "lng": 13.342298
   },
-  "order": 8
+  "order": 8,
+  "kiez": "Wittenbergplatz",
+  "scale": 0.97
 }

@@ -19,6 +19,13 @@
 //      drops to NIGHT_UNLOCK inliers / NIGHT_SPREAD — but only for a figure whose
 //      coordinates GPS has confirmed within RADIUS. No confirmed position → day rules.
 //
+//   7. Help (extras.js): "Feel stuck?" shows the hints of figures not found yet (nearby first).
+//      "Can't unlock?" appears after CANT_AFTER_S seconds at a GPS-confirmed spot and offers
+//        - "Unlock anyway": GPS within FALLBACK_RADIUS (accuracy ≤ FALLBACK_ACC) for FALLBACK_AFTER_S
+//          and the drawing has shown at least partly (≥ SHOW inliers) during that time
+//        - the figure's spot question (meta.json "question"): a right answer unlocks
+//      ?debug=1 shows a readout (brightness, night, torch capabilities and errors, GPS).
+//
 //   5. Capture ceremony (capture()): the frame freezes, the figure lights up as glowing
 //      white lines, white blooms out of it over the whole screen, then the player opens.
 //
@@ -45,6 +52,10 @@
   const NIGHT_UNLOCK = num('nightunlock', 11);    // night + GPS-confirmed: inliers needed (wrong spot: 0)
   const NIGHT_SPREAD = num('nightspread', 0.2);   // night + GPS-confirmed: spread needed
   const DARK_TICKS_FOR_TORCH = 3;     // dark checks in a row before the flash switches on by itself
+  const CANT_AFTER_S = num('cantafter', 45);          // seconds at a GPS-confirmed spot before "Can't unlock?" shows
+  const FALLBACK_AFTER_S = num('fallbackafter', 60);  // … before "Unlock anyway" is offered
+  const FALLBACK_RADIUS = 50, FALLBACK_ACC = 35;      // metres: stricter GPS for "Unlock anyway"
+  const DEBUG = q.has('debug');
   const NO_GPS = DEMO;                // demo: shown anywhere, so no location filter
   const HITS_NEEDED = 2;              // consecutive checks at UNLOCK
   const TICK_PAUSE_MS = 150;          // pause between checks
@@ -219,7 +230,84 @@
     setStatus(score >= 0.7 ? 'Almost there…' : score >= 0.3 ? 'Getting warmer…' : 'Searching…');
     $('find-title').textContent = score >= 0.3 ? figureById(leader.id).title : 'Looking around…';
 
+    trackHelp(cands, results);
+    if (DEBUG) debugReadout(results);
     if (hits.n >= HITS_NEEDED) unlock(figureById(hits.id));
+  }
+
+  // ---------- Help: Feel stuck? / Can't unlock? ----------
+  const since = {};        // id → ms when GPS first confirmed this spot (continuously)
+  const strictSince = {};  // id → ms when the stricter fallback GPS rule first held
+  const partial = {};      // id → the drawing showed (≥ SHOW inliers) while at the spot
+  function readUnlocked() {
+    try { return JSON.parse((DEMO ? sessionStorage : localStorage).getItem(DEMO ? DEMO_KEY : STORE_KEY)) || {}; } catch { return {}; }
+  }
+  function strictGps(f) { const d = distance(f); return d != null && d <= FALLBACK_RADIUS && gps.acc != null && gps.acc <= FALLBACK_ACC; }
+  function trackHelp(cands, results) {
+    const now = Date.now();
+    for (const f of allFigures) {
+      if (cands.includes(f) && gpsConfirmed(f)) since[f.id] ||= now; else { delete since[f.id]; delete partial[f.id]; }
+      if (since[f.id] && strictGps(f)) strictSince[f.id] ||= now; else delete strictSince[f.id];
+    }
+    for (const r of results) if (since[r.id] && r.inliers >= SHOW) partial[r.id] = true;
+    $('find-cant').classList.toggle('hidden', !cantFigure());
+  }
+  // the GPS-confirmed figure the user has been at longest (≥ CANT_AFTER_S), not yet found
+  function cantFigure() {
+    const u = readUnlocked(), now = Date.now();
+    let best = null;
+    for (const [id, t] of Object.entries(since)) {
+      if (u[id] || (now - t) / 1000 < CANT_AFTER_S) continue;
+      if (!best || t < since[best.id]) best = figureById(id);
+    }
+    return best;
+  }
+  $('find-stuck').addEventListener('click', () => {
+    const near = allFigures.filter((f) => gpsConfirmed(f)).map((f) => f.id);
+    window.Kvetch.stuck(allFigures, readUnlocked(), near);
+  });
+  $('find-cant').addEventListener('click', () => {
+    const f = cantFigure();
+    if (!f) return;
+    const now = Date.now();
+    const canForce = partial[f.id] && strictSince[f.id] && (now - strictSince[f.id]) / 1000 >= FALLBACK_AFTER_S;
+    const body = document.createElement('div');
+    body.innerHTML = `
+      <p>Your phone says you are at the spot of <b>${window.Kvetch.esc(f.title)}</b>, but the camera can't lock on. Low light, reflections or a different angle can cause this.</p>
+      <p class="sheet__lede">First try: step back so the whole object is in view, hold the phone still, and wait a second.</p>
+      ${f.question ? `
+        <p><b>Answer this to unlock instead:</b><br>${window.Kvetch.esc(f.question.q)}</p>
+        <input type="text" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Your answer" />
+        <p class="sheet__lede hidden" data-wrong>Not quite. Have another look around.</p>
+        <div class="sheet__actions"><button class="btn" data-check>Check answer</button></div>` : ''}
+      ${canForce ? `<div class="sheet__actions"><button class="btn" data-force>Unlock anyway</button></div>` : ''}
+      ${!f.question && !canForce ? `<p class="sheet__note">If the drawing has shown up at least a little and you stay here for another minute, an "Unlock anyway" button appears here.</p>` : ''}`;
+    const sh = window.Kvetch.sheet("Can't unlock?", body);
+    body.querySelector('[data-check]')?.addEventListener('click', async () => {
+      const ok = await window.Kvetch.checkAnswer(f, body.querySelector('input').value);
+      if (ok) { sh.close(); unlock(f); } else body.querySelector('[data-wrong]').classList.remove('hidden');
+    });
+    body.querySelector('input')?.addEventListener('keydown', (e) => { if (e.key === 'Enter') body.querySelector('[data-check]').click(); });
+    body.querySelector('[data-force]')?.addEventListener('click', () => { sh.close(); unlock(f); });
+  });
+
+  function debugReadout(results) {
+    const el = $('find-debug');
+    el.classList.remove('hidden');
+    const t = window.Torch ? window.Torch.info() : {};
+    const luma = window.Matcher.brightness ? window.Matcher.brightness() : null;
+    const top = results.slice().sort((a, b) => b.inliers - a.inliers).slice(0, 3).map((r) => `${r.id} ${r.inliers}/${r.spread}`).join(' · ');
+    el.textContent = [
+      `luma ${luma == null ? '–' : Math.round(luma)} · night ${isNight()} · darkTicks ${darkTicks} · tick ${tickMs} ms`,
+      `torch: supported ${window.Torch ? window.Torch.supported() : '–'} · on ${t.on} · tries ${t.tries} · byUser ${torchByUser}`,
+      `  capTorch ${t.capTorch} · settingTorch ${t.settingTorch} · constraint ${t.supportedConstraint} · getCaps ${t.getCapabilities}`,
+      `  track ${t.track}`,
+      `  lastError ${t.lastError || '–'}`,
+      `  caps ${t.capKeys || '–'}`,
+      `gps ${gps.status} · acc ${gps.acc == null ? '–' : Math.round(gps.acc)} m`,
+      `best ${top || '–'}`,
+      `help: ${Object.keys(since).map((id) => id + ' ' + Math.round((Date.now() - since[id]) / 1000) + 's' + (partial[id] ? ' partial' : '') + (strictSince[id] ? ' strict' : '')).join(' · ') || '–'}`,
+    ].join('\n');
   }
 
   function figureById(id) { return allFigures.find((f) => f.id === id); }

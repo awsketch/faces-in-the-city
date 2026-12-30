@@ -59,10 +59,16 @@
     <div id="cam-msg" class="b-msg hidden"></div>
 
     <footer id="panel" class="b-panel">
-      <button id="panel-toggle" class="b-panel__toggle label-caps" aria-expanded="true">
-        <span id="gps-line">GPS: waiting…</span>
-        <span class="material-symbols-outlined" aria-hidden="true">expand_more</span>
-      </button>
+      <div class="b-panel__head">
+        <button id="panel-toggle" class="b-panel__toggle label-caps" aria-expanded="true">
+          <span id="gps-line">GPS: waiting…</span>
+          <span class="material-symbols-outlined" aria-hidden="true">expand_more</span>
+        </button>
+        <!-- shown only while the panel is folded down: snapshot without covering the drawing -->
+        <button id="btn-snap-mini" class="btn btn--light btn--small b-snap-mini" aria-label="Snapshot">
+          <span class="material-symbols-outlined" aria-hidden="true">photo_camera</span><span id="snap-mini-type">Ref</span>
+        </button>
+      </div>
 
       <div id="panel-body" class="b-panel__body">
         <div class="b-row">

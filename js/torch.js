@@ -17,7 +17,7 @@
 //   Torch.set(true|false), Torch.isOn(), Torch.supported()
 
 window.Torch = (function () {
-  let track = null, button = null, on = false;
+  let track = null, button = null, on = false, lastError = null, tries = 0;
 
   function hasTorch(t) {
     try { return !!(t && t.getCapabilities && t.getCapabilities().torch); } catch (_) { return false; }
@@ -25,8 +25,13 @@ window.Torch = (function () {
 
   async function set(value) {
     if (!track || !hasTorch(track)) return false;
-    try { await track.applyConstraints({ advanced: [{ torch: !!value }] }); on = !!value; }
-    catch (err) { console.warn('[torch]', err); on = false; }
+    tries++;
+    try { await track.applyConstraints({ advanced: [{ torch: !!value }] }); on = !!value; lastError = null; }
+    catch (err) {
+      // some WebKit builds only accept the plain (non-advanced) form
+      try { await track.applyConstraints({ torch: !!value }); on = !!value; lastError = 'advanced failed: ' + (err && err.name); }
+      catch (err2) { console.warn('[torch]', err, err2); on = false; lastError = (err2 && (err2.name + ': ' + err2.message)) || String(err2); }
+    }
     render();
     return on;
   }
@@ -69,6 +74,7 @@ window.Torch = (function () {
     const show = () => { if (button) button.classList.toggle('hidden', !hasTorch(track)); };
     show();
     setTimeout(show, 700);   // some phones report the torch only once frames flow
+    setTimeout(show, 2000);
     return hasTorch(track);
   }
 
@@ -78,5 +84,21 @@ window.Torch = (function () {
     track = null; button = null; on = false;
   }
 
-  return { findTorchStream, attach, detach, set, isOn: () => on, supported: () => hasTorch(track) };
+  // For find.html?debug=1: why the torch does (not) work on this phone
+  function info() {
+    let caps = null, settings = null;
+    try { caps = track && track.getCapabilities ? track.getCapabilities() : null; } catch (_) {}
+    try { settings = track && track.getSettings ? track.getSettings() : null; } catch (_) {}
+    return {
+      track: track ? track.label || '(no label)' : '(none)',
+      getCapabilities: Boolean(track && track.getCapabilities),
+      capTorch: caps ? caps.torch : undefined,
+      capKeys: caps ? Object.keys(caps).join(',') : '',
+      settingTorch: settings ? settings.torch : undefined,
+      supportedConstraint: Boolean(navigator.mediaDevices && navigator.mediaDevices.getSupportedConstraints && navigator.mediaDevices.getSupportedConstraints().torch),
+      on, tries, lastError,
+    };
+  }
+
+  return { findTorchStream, attach, detach, set, info, isOn: () => on, supported: () => hasTorch(track) };
 })();

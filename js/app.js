@@ -83,7 +83,11 @@
     const next = wantedView();
     // Figures are only unlocked by the camera match in find.html (in the demo: its Unlock button).
     if (next === 'camera') { location.replace(FIND_URL); return; }
-    if (next === current) { if (next === 'collection') renderCollection(); return; }
+    if (next === current) {
+      if (next === 'collection') renderCollection();
+      if (next === 'player') { audio.pause(); enterPlayer(); }   // e.g. the kiez bonus figure, straight from a player
+      return;
+    }
     if (next === 'collection') previous = current;
     if (current === 'camera') stopCamera();
     if (current === 'player' && next !== 'player') audio.pause();
@@ -124,6 +128,9 @@
     home.classList.add('is-coll');
     setTimeout(() => navigate(null, 'collection'), GROW_MS);
   });
+  // "Feel stuck?": the hints of all figures not found yet (meta.json "hint")
+  $('home-stuck')?.addEventListener('click', () => { unlocked = readUnlocked(); window.Kvetch.stuck(figures, unlocked, []); });
+
   // back from find.html (browser back) can restore the grown page from cache: reset it
   window.addEventListener('pageshow', () => { if (current === 'home') renderHome(); });
 
@@ -417,11 +424,72 @@
       else { audio.removeAttribute('src'); setAudioAvailable(false); }
     }
 
+    // "About this spot" (meta.json "about"): only once the figure is unlocked, i.e. here
+    const about = $('player-about');
+    about.classList.toggle('hidden', !f.about);
+    about.querySelector('button').onclick = () => {
+      const p = document.createElement('p');
+      p.className = 'sheet__about';
+      p.textContent = f.about;
+      window.Kvetch.sheet(f.title, p);
+    };
+
     const flash = $('unlocked-flash');
     flash.classList.toggle('hidden', !justUnlocked);
     if (justUnlocked) {
+      setTimeout(celebrateKiez, 2600);   // after the "Unlocked" flash
       justUnlocked = false;
       setTimeout(() => flash.classList.add('hidden'), 2400);
+    }
+  }
+
+  // ---------- Kiez reward ----------
+  // All regular figures of a kiez (meta.json "kiez") found → the kiez's bonus figure
+  // ("bonus": true, same kiez) is unlocked and a sheet offers it + the kiez poster. Once per kiez.
+  const KIEZ_KEY = DEMO ? 'berlin-kvetch.demo-kiez-done' : 'berlin-kvetch.kiez-done';
+  const kiezStore = DEMO ? sessionStorage : localStorage;
+  function kiezDone() { try { return JSON.parse(kiezStore.getItem(KIEZ_KEY)) || {}; } catch { return {}; } }
+  function celebrateKiez() {
+    if (DESKTOP) return;
+    unlocked = readUnlocked();
+    const done = kiezDone();
+    const k = window.Kvetch.kiezStatus(figures, unlocked).find((s) => s.complete && !done[s.kiez]);
+    if (!k) return;
+    done[k.kiez] = new Date().toISOString();
+    try { kiezStore.setItem(KIEZ_KEY, JSON.stringify(done)); } catch {}
+    if (k.bonus) markUnlocked(k.bonus.id);
+    const body = document.createElement('div');
+    body.innerHTML = `
+      <p class="sheet__about">You found all ${k.total} figures of ${window.Kvetch.esc(k.kiez)}.${k.bonus ? ' Someone else has been waiting to have a word with you.' : ''}</p>
+      <div class="sheet__actions">
+        ${k.bonus ? '<button class="btn" data-bonus>Meet ' + window.Kvetch.esc(k.bonus.title) + '</button>' : ''}
+        <button class="btn" data-poster>Get the ${window.Kvetch.esc(k.kiez)} poster</button>
+      </div>`;
+    const s = window.Kvetch.sheet('Kiez complete', body);
+    body.querySelector('[data-bonus]')?.addEventListener('click', () => { s.close(); justUnlocked = true; navigate('?f=' + encodeURIComponent(k.bonus.id), 'listen'); });
+    body.querySelector('[data-poster]').addEventListener('click', () => sharePoster(k));
+  }
+  async function sharePoster(k) {
+    const blob = await window.Kvetch.kiezPoster(k.kiez, k.figures);
+    if (blob) window.Kvetch.share(blob, 'berlin-kvetch-' + k.kiez.toLowerCase().replace(/[^a-z0-9]+/g, '-') + '.png');
+  }
+  function renderKiez() {
+    const list = $('kiez-list');
+    if (!list) return;
+    const status = DESKTOP ? [] : window.Kvetch.kiezStatus(figures, unlocked);
+    list.innerHTML = '';
+    list.classList.toggle('hidden', status.length === 0);
+    for (const k of status) {
+      const li = document.createElement('li');
+      li.className = 'kiez-row' + (k.complete ? ' is-complete' : '');
+      li.innerHTML = `<span><span class="kiez-row__name">${escapeHtml(k.kiez)}</span><br><span class="label-caps">${k.found} / ${k.total}${k.complete ? ' · complete' : ''}</span></span>`;
+      if (k.complete) {
+        const b = document.createElement('button');
+        b.className = 'btn btn--small'; b.textContent = 'Poster';
+        b.addEventListener('click', () => sharePoster(k));
+        li.appendChild(b);
+      }
+      list.appendChild(li);
     }
   }
 
@@ -436,6 +504,7 @@
     grid.classList.toggle('hidden', DESKTOP);
     $('coll-desktop')?.classList.toggle('hidden', !DESKTOP);
     document.querySelector('.coll-foot')?.classList.toggle('hidden', DESKTOP);
+    renderKiez();
     if (DESKTOP) { $('coll-back').classList.add('hidden'); return; }
     const found = figures
       .map((f, i) => ({ f, no: i + 1 }))
